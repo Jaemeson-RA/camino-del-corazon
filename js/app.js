@@ -1,18 +1,18 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202611131305';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202611131305';
-import { PLAYERS, other, TYPE_BADGE, RULES, MINIJUEGOS } from './content.js?v=202611131305';
-import * as R from './rules.js?v=202611131305';
-import * as net from './net.js?v=202611131305';
-import * as sfx from './sfx.js?v=202611131305';
+import { BOARD } from './board-data.js?v=202612071043';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612071043';
+import { PLAYERS, other, TYPE_BADGE, RULES, MINIJUEGOS } from './content.js?v=202612071043';
+import * as R from './rules.js?v=202612071043';
+import * as net from './net.js?v=202612071043';
+import * as sfx from './sfx.js?v=202612071043';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
   heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces,
-} from './board.js?v=202611131305';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202611131305';
-import { QMODES, QBY, MOODS } from './questions.js?v=202611131305';
-import { mountDice, rollTo, setDice } from './dice.js?v=202611131305';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202611131305';
+} from './board.js?v=202612071043';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612071043';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612071043';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612071043';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612071043';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
@@ -116,7 +116,13 @@ function mountUI() {
       h('button', { class: 'tool', title: 'Reglas', onclick: showRules, text: '📖' }),
       h('button', { class: 'tool', id: 'tSound', title: 'Sonido', onclick: toggleSound, text: sfx.isMuted() ? '🔇' : '🔊' }),
       h('button', { class: 'tool', title: 'Menú', onclick: showMenu, text: '☰' })));
-  app.append(stage, panel);
+  // barre repliable (telephone a l'horizontale) : poignee + de quoi lancer les des quand elle est fermee.
+  // Ces deux boutons sont fixes, hors de la zone qui defile : ils restent atteignables meme si la barre coulisse.
+  const panelTab = h('button', { class: 'pn-tab', id: 'panelTab', onclick: () => setPanelOff(!document.body.classList.contains('panel-off')) });
+  const miniRoll = h('button', { class: 'pn-roll', id: 'miniRoll', disabled: true, title: 'Lanzar los dados', 'aria-label': 'Lanzar los dados', onclick: doRoll, text: '🎲' });
+  app.append(stage, panel, panelTab, miniRoll);
+  setPanelOff(load('panelOff') === '1', false);
+  mountPanelSwipe(panel);
   mountBoard(boardHost);
   dice = mountDice($('#tray'));
   // couche des cartes
@@ -135,6 +141,42 @@ function mountUI() {
   if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (S.card) placeCardFinal(); });
   checkOrientation();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Camino del Corazón'; });
+}
+
+// ------------------------------------------------------------------ barre laterale repliable
+// Seulement a l'horizontale sur telephone (meme requete que le CSS) ; ailleurs la barre reste toujours visible.
+const PANEL_MQ = '(orientation: landscape) and (max-height: 540px)';
+
+function setPanelOff(off, save = true) {
+  document.body.classList.toggle('panel-off', off);
+  const tab = document.getElementById('panelTab');
+  if (tab) {
+    tab.textContent = off ? '‹' : '›';
+    const label = off ? 'Mostrar el panel' : 'Ocultar el panel';
+    tab.title = label;
+    tab.setAttribute('aria-label', label);
+    tab.setAttribute('aria-expanded', String(!off));
+  }
+  if (save) store('panelOff', off ? '1' : '0');
+}
+
+/** Balayage : vers la droite sur la barre = la fermer ; vers la gauche depuis le bord droit = la rouvrir. */
+function mountPanelSwipe(panel) {
+  let t0 = null;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, inPanel: !!panel.contains(e.target), tab: !!e.target.closest?.('.pn-tab, .pn-roll') } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const s = t0; t0 = null;
+    if (!s || !matchMedia(PANEL_MQ).matches) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const off = document.body.classList.contains('panel-off');
+    if (!off && dx > 0 && (s.inPanel || s.tab)) setPanelOff(true);
+    else if (off && dx < 0 && (s.tab || s.x > innerWidth - 56)) setPanelOff(false);
+  }, { passive: true });
 }
 
 // ------------------------------------------------------------------ HUD
@@ -161,6 +203,8 @@ function renderHUD() {
   t.classList.toggle('mine', can);
   btn.disabled = !can;
   btn.classList.toggle('pulse', can);
+  const mini = $('#miniRoll');
+  if (mini) { mini.disabled = !can; mini.classList.toggle('pulse', can); }
   $('#tZoom').hidden = !isSmall();
   const last = g && g.log.length ? g.log[g.log.length - 1] : null;
   const lastEl = $('#last');

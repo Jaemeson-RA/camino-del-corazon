@@ -1,8 +1,8 @@
 // Plateau : fond, stickers animes, effets d'ambiance, pions, camera (zoom),
 // creux des dalles soulevees.
-import { BOARD } from './board-data.js?v=202611131305';
-import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202611131305';
-import { play } from './sfx.js?v=202611131305';
+import { BOARD } from './board-data.js?v=202612071043';
+import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202612071043';
+import { play } from './sfx.js?v=202612071043';
 
 const T = BOARD.tiles;
 let root, viewport, board, pawnsEl, holesEl, fxEl, hlEl, varEl;

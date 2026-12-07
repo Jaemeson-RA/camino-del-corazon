@@ -693,6 +693,35 @@ body.offline .net-off { display: block; }
   .tools .tool:nth-child(n+4) { display: none; }
 }
 
+/* ---------------------------------------------------------------- barre laterale repliable (telephone a l'horizontale) */
+.pn-tab, .pn-roll { display: none; }
+@media (orientation: landscape) and (max-height: 540px) {
+  /* poignee accrochee au bord gauche de la barre ; fixe, donc toujours atteignable meme si la barre defile */
+  .pn-tab {
+    display: grid; place-items: center; position: fixed; z-index: 40; top: 50%; right: var(--panel-w);
+    width: 22px; height: 62px; margin-top: -31px; padding: 0 0 3px;
+    border: 2px solid #f6c9c2; border-right: 0; border-radius: 14px 0 0 14px; background: #fff6f3; color: var(--red);
+    font: 700 22px/1 'Quicksand', sans-serif; opacity: .94; cursor: pointer; touch-action: manipulation;
+    box-shadow: -2px 2px 6px rgba(150, 60, 50, .18);
+  }
+  /* barre fermee : un rail etroit a droite (poignee + de quoi lancer les des), le plateau prend le reste */
+  body.panel-off { --panel-w: 0px; }
+  body.panel-off .panel { display: none; }
+  body.panel-off .stage { padding-right: calc(46px + env(safe-area-inset-right, 0px)); }
+  body.panel-off .pn-tab {
+    right: calc(4px + env(safe-area-inset-right, 0px)); width: 38px; border-right: 2px solid #f6c9c2; border-radius: 14px;
+  }
+  body.panel-off .pn-roll {
+    display: grid; place-items: center; position: fixed; z-index: 40; top: calc(50% + 40px);
+    right: calc(4px + env(safe-area-inset-right, 0px)); width: 38px; height: 38px; padding: 0 0 2px;
+    border: 0; border-radius: 50%; font-size: 19px; line-height: 1; color: #fff; cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(180deg, #ff7aa2, #e2457a); box-shadow: 0 3px 0 #b52a5c, 0 6px 12px rgba(226, 69, 122, .3);
+  }
+  body.panel-off .pn-roll:disabled { opacity: .45; filter: grayscale(.6); box-shadow: 0 2px 0 #b52a5c; cursor: default; }
+  body.panel-off .pn-roll.pulse:not(:disabled) { animation: miniPulse 1.3s ease-in-out infinite; }
+  @keyframes miniPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+}
+
 /* ---------------------------------------------------------------- carte avec clavier ouvert */
 .flyer.kb .card { border-width: 4px; border-radius: 20px; }
 .flyer.kb .card::before, .flyer.kb .card::after, .flyer.kb .big-emoji, .flyer.kb .card-tile { display: none; }

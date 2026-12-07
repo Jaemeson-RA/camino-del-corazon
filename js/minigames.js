@@ -1,9 +1,9 @@
 // Interface des minijeux (affiches dans la carte retournee).
 // La logique est dans rules.js (mgAct) ; ici on dessine et on envoie les actions.
-import { h, clear, sleep, pick, plain } from './util.js?v=202611131305';
-import { PLAYERS, MINIJUEGOS } from './content.js?v=202611131305';
-import { HANG_MAX, NUM_MAX, hangLetters, randomWord, MG_TYPES } from './rules.js?v=202611131305';
-import { play } from './sfx.js?v=202611131305';
+import { h, clear, sleep, pick, plain } from './util.js?v=202612071043';
+import { PLAYERS, MINIJUEGOS } from './content.js?v=202612071043';
+import { HANG_MAX, NUM_MAX, hangLetters, randomWord, MG_TYPES } from './rules.js?v=202612071043';
+import { play } from './sfx.js?v=202612071043';
 
 const HAND = { piedra: '✊', papel: '✋', tijera: '✌️' };
 const HAND_NAME = { piedra: 'Piedra', papel: 'Papel', tijera: 'Tijera' };
