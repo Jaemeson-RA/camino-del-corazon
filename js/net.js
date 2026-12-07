@@ -127,3 +127,9 @@ export function archive(g) {
     startedAt: g.startedAt || 0, endedAt: g.endedAt || Date.now(), score: g.score || {}, log: g.log || [],
   }));
 }
+
+// Historique de la classe de francais : une entree par carte jouee, gardee d'une
+// partie a l'autre sous corazon/<cle>-frances (la carte fait office de cle : la
+// meme ecriture depuis les deux telephones ne cree pas de doublon).
+export function saveFrances(id, rec) { return set(ref(db, P(`-frances/${id}`)), clean(rec)); }
+export function watchFrances(cb) { return onValue(ref(db, P('-frances')), (s) => cb(s.val() || {})); }

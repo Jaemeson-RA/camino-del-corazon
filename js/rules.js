@@ -1,10 +1,10 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612071043';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612071043';
-import { uid, rint, pick, plain } from './util.js?v=202612071043';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612071043';
+import { BOARD } from './board-data.js?v=202612071237';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612071237';
+import { uid, rint, pick, plain } from './util.js?v=202612071237';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612071237';
 
 export const LAST = BOARD.tiles.length - 1; // case META
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
@@ -44,10 +44,11 @@ export function norm(g0) {
   return g;
 }
 
-export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas' } = {}) {
+export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null } = {}) {
   const p = norm(prev) || {};
   // questions des dalles : tirees une fois pour la partie (meme tirage sur les deux telephones)
-  const set = drawSet(qmode, prev ? markSeen(p) : []);
+  // mode « frances » : frlvl = niveau du cours, frhist = historique des reponses (questions ratees d'abord)
+  const set = drawSet(qmode, prev ? markSeen(p) : [], { lvl: frlvl, hist: frhist });
   const deck = { A: [], J: [] };
   for (const k of ['A', 'J']) {
     const keep = arr(p.deck && p.deck[k]).filter((it) => it && it.t && !(p.usedDeck || {})[it.id]);
@@ -59,6 +60,7 @@ export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas' 
     pos: { A: 0, J: 0 }, score: { A: 0, J: 0 }, done: { A: false, J: false },
     log: [], usedVR: {}, usedDeck: {}, deck, newq: {}, n: 0,
     qmode, qs: set.qs, qseen: set.seen,
+    ...(qmode === 'frances' ? { frlvl: Number(frlvl) || 1 } : {}),
   };
 }
 
@@ -66,6 +68,10 @@ function cardFor(g, n, me) {
   const t = BOARD.tiles[n];
   const c = { id: 'c' + uid(8), n, by: me, type: t.type, at: Date.now() };
   const tq = tileQ(g, n);
+  // classe de francais : la reponse attendue (fa) et l'astuce voyagent avec la carte
+  if (tq && tq.fr && ['adivina', 'sincero', 'foto'].includes(t.type)) {
+    return { ...c, type: 'frances', phase: 'answer', q: tq.q, fa: tq.a, tip: tq.tip || '', label: tq.label, qid: tq.id };
+  }
   switch (t.type) {
     case 'adivina': return { ...c, phase: 'answer', q: fill(tq ? tq.q : t.q, me), label: tq ? tq.label : t.label, qid: tq ? tq.id : '' };
     case 'sincero':
@@ -84,7 +90,7 @@ const bump = (g) => { g.n = (g.n || 0) + 1; return g; };
 export const REROLLS = 1;
 export const canReroll = (g, me) => {
   const c = g && g.card;
-  return !!c && c.phase === 'answer' && c.by === me && ['adivina', 'sincero', 'foto'].includes(c.type)
+  return !!c && c.phase === 'answer' && c.by === me && ['adivina', 'sincero', 'foto', 'frances'].includes(c.type)
     && !c.answer && !c.photo && ((g.rr && g.rr[me]) || 0) < REROLLS;
 };
 
@@ -96,7 +102,8 @@ export function reroll(g0, me) {
   if (!q) return null;
   g.qs['t' + c.n] = q.id;
   g.rr[me] += 1;
-  c.q = fill(c.type === 'adivina' ? q.q : q.q || q.label, me);
+  if (q.fr) { c.q = q.q; c.fa = q.a; c.tip = q.tip || ''; }
+  else c.q = fill(c.type === 'adivina' ? q.q : q.q || q.label, me);
   c.label = q.label;
   c.qid = q.id;
   c.rerolled = (c.rerolled || 0) + 1;
@@ -156,12 +163,13 @@ export function ask(g0, me, text) {
   return bump(g);
 }
 
-export function answer(g0, me, { text = '', photo = '' } = {}) {
+export function answer(g0, me, { text = '', photo = '', knew = null } = {}) {
   const g = norm(g0);
   const c = g && g.card;
   if (!c || c.phase !== 'answer' || c.by !== me) return null;
   c.answer = String(text).trim().slice(0, 600);
   if (photo) c.photo = photo;
+  if (c.type === 'frances' && knew != null) c.knew = knew ? 1 : 0;
   c.phase = 'judge';
   delete c.typing;
   return bump(g);
@@ -223,6 +231,8 @@ function endTurn(g) {
       n: c.n, by: c.by, type: c.type, vr: c.vr || '', q: c.q || '', a: c.answer || '', label: c.label || '',
       photo: c.photo || '', ok: !!c.ok, mg: g.mg ? g.mg.type : '', mgres: g.mg ? g.mg.res || '' : '',
       pts: c.pts || {}, author: c.author || '', skip: !!c.skipped,
+      qid: c.qid || '', cid: c.id || '', at: Date.now(),
+      ...(c.type === 'frances' ? { fa: c.fa || '', knew: c.knew ? 1 : 0 } : {}),
     });
   }
   delete g.card;

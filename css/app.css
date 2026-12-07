@@ -732,3 +732,33 @@ body.offline .net-off { display: block; }
 .flyer.kb .card-foot { padding: 6px 10px 8px; }
 .flyer.kb .btn { min-height: 38px; font-size: 14px; padding: 6px 12px; }
 .flyer.kb .ta { padding: 8px 10px; }
+
+/* ------------------------------------------------------------------ clase de frances */
+.b-frances { background: #3d62c4; }
+.card.m-frances { box-shadow: 0 26px 60px rgba(50, 70, 150, .32), inset 0 0 0 3px #fff6f3, inset 0 -90px 120px -60px rgba(80, 120, 220, .2); }
+.card.m-frances .mood { background: #eef3ff; border-color: #c3d2f5; color: #3d5aa8; }
+.fr-flag { flex: none; width: 30px; height: 20px; border-radius: 4px; background: linear-gradient(90deg, #3d62c4 0 33.4%, #fff 33.4% 66.6%, #e2574e 66.6%); box-shadow: 0 0 0 1.5px var(--line); }
+.qm.qm-fr { grid-column: 1 / -1; justify-content: flex-start; gap: 10px; margin-top: 4px; padding: 10px 12px; text-align: left; border-style: dashed; border-color: #a9bdf0; }
+.qm.qm-fr.on { border-style: solid; border-color: var(--rose); }
+.qm-t { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.qm-t b { font-size: 15px; }
+.qm-t small { font-size: 12px; font-weight: 600; opacity: .8; }
+.fr-box { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; border-radius: 16px; background: #f1f5ff; border: 2px solid #c3d2f5; }
+.fr-box[hidden] { display: none; }
+.fr-box .seg button { padding: 8px 2px; }
+.fr-link { align-self: center; padding: 4px 8px; border: 0; background: none; color: #3d5aa8; font: 700 13.5px 'Quicksand', sans-serif; text-decoration: underline; cursor: pointer; }
+.fr-key { padding: 10px 14px; border-radius: 16px; background: #eef3ff; border: 2px dashed #a9bdf0; text-align: center; }
+.fr-key small { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #3d5aa8; }
+.fr-key p { margin: 2px 0 0; font-size: 19px; font-weight: 700; line-height: 1.25; color: #2f4686; overflow-wrap: anywhere; }
+.fr-tip { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--soft); }
+.fr-knew { text-align: center; font-size: 15px; font-weight: 700; color: var(--ink2); }
+.fr-knew.ok { color: #2d8545; }
+.fr-ans { font-weight: 700; color: #2f4686; overflow-wrap: anywhere; }
+.fr-ans::before { content: '→ '; font-weight: 600; opacity: .7; }
+.fr-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fr-sum div { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 14px; background: #fff; border: 2px solid var(--line); }
+.fr-sum b { font-size: 22px; line-height: 1.1; color: var(--ink); }
+.fr-sum small { font-size: 12px; font-weight: 600; color: var(--soft); }
+.fr-sum .ok b { color: #2d8545; } .fr-sum .ko b { color: #c0392b; }
+.fr-item.again { border-color: #f3b8b0; }
+.flyer.kb .fr-key { padding: 6px 10px; } .flyer.kb .fr-key p { font-size: 15px; }

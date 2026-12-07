@@ -3,8 +3,9 @@
 // famille, sans reprendre celles des parties precedentes tant qu'il en reste.
 // {o} = prenom de l'autre, {x} = terminaison de celui qui repond, {ox} = de l'autre.
 // L'etiquette (2e texte) s'ecrit sur la dalle : pas de {..} dedans.
-import { BOARD } from './board-data.js?v=202612071043';
-import { pick } from './util.js?v=202612071043';
+import { BOARD } from './board-data.js?v=202612071237';
+import { pick } from './util.js?v=202612071237';
+import { FR, drawFrances, rerollFrances } from './frances.js?v=202612071237';
 
 export const MOODS = {
   tierno: { icon: '💗', name: 'Tierno' },
@@ -21,6 +22,8 @@ export const QMODES = [
   { id: 'picante', icon: '🔥', name: 'Más picantes', hint: 'Más preguntas atrevidas 😏' },
   { id: 'risas', icon: '😂', name: 'Más risas', hint: 'Más preguntas para reírse' },
   { id: 'profundo', icon: '🌙', name: 'Más profundas', hint: 'Más preguntas para conocerse a fondo' },
+  // choix a part dans le lobby : les dalles deviennent une classe de francais (voir frances.js)
+  { id: 'frances', icon: '🥐', name: 'Clase de francés', hint: 'Si cae Ale: examen escrito. Si cae Jaeme: clase en voz alta.', apart: true },
 ];
 
 // ambiance des dalles d'origine (le mode « Nuevas » garde la meme ambiance case par case)
@@ -259,7 +262,8 @@ for (const tile of BOARD.tiles) {
 for (const [id, type, mood, label, q] of RAW) ALL.push({ id, type, mood, label, q: q || '' });
 
 export const QUESTIONS = ALL;
-export const QBY = Object.fromEntries(ALL.map((x) => [x.id, x]));
+// les questions de francais sont connues de tileQ() mais ne sortent jamais dans les autres modes
+export const QBY = Object.fromEntries([...ALL, ...FR].map((x) => [x.id, x]));
 export const QTILES = Object.keys(ORIG_MOOD).map(Number);
 export const origId = (n) => ORIG[n];
 
@@ -280,9 +284,11 @@ function shuffle(a) {
 /**
  * Tire les questions d'une partie. Renvoie { qs: { t1: 'a05', ... }, seen: [...] }.
  * seen = questions deja jouees aux parties precedentes (on les evite tant qu'il en reste).
+ * Mode « frances » : opts = { lvl, hist } (niveau choisi et historique des reponses).
  */
-export function drawSet(mode, seen0) {
+export function drawSet(mode, seen0, opts) {
   const seen = new Set(seen0 || []);
+  if (mode === 'frances') return { qs: drawFrances(QTILES, opts || {}), seen: [...seen] };
   if (mode === 'tablero') return { qs: {}, seen: [...seen] };
   const tiles = shuffle([...QTILES]);
   // modes « Mas ... » : la moitie des dalles passe a l'ambiance choisie
@@ -323,6 +329,7 @@ export function rerollQ(g, n) {
   const cur = tileQ(g, n);
   const type = BOARD.tiles[n].type;
   const onBoard = new Set(QTILES.map((k) => { const q = tileQ(g, k); return q && q.id; }));
+  if (cur && cur.fr) return rerollFrances(g, onBoard);
   const seen = new Set((g && g.qseen) || []);
   const base = ALL.filter((x) => x.type === type && !onBoard.has(x.id));
   const same = base.filter((x) => !cur || type === 'foto' || x.mood === cur.mood);

@@ -1,27 +1,34 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202612071043';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612071043';
-import { PLAYERS, other, TYPE_BADGE, RULES, MINIJUEGOS } from './content.js?v=202612071043';
-import * as R from './rules.js?v=202612071043';
-import * as net from './net.js?v=202612071043';
-import * as sfx from './sfx.js?v=202612071043';
+import { BOARD } from './board-data.js?v=202612071237';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612071237';
+import { PLAYERS, other, TYPE_BADGE, RULES, MINIJUEGOS } from './content.js?v=202612071237';
+import * as R from './rules.js?v=202612071237';
+import * as net from './net.js?v=202612071237';
+import * as sfx from './sfx.js?v=202612071237';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
   heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces,
-} from './board.js?v=202612071043';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612071043';
-import { QMODES, QBY, MOODS } from './questions.js?v=202612071043';
-import { mountDice, rollTo, setDice } from './dice.js?v=202612071043';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202612071043';
+} from './board.js?v=202612071237';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612071237';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612071237';
+import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612071237';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612071237';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612071237';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
   rendered: null, card: null, pending: null, running: false, lobbyForced: false,
   seenMg: {}, typingAt: 0, endShownFor: '', qsig: null,
+  frHist: null, frSent: {}, frFilter: 'all',
 };
 const tileLabel = (x) => (x && x.label) || BOARD.tiles[x.n].label;
 const pad = (n) => String(n).padStart(2, '0');
 const NAME = (k) => PLAYERS[k].name;
+// mode « Clase de frances » : examen ecrit si l'apprenante tombe, classe orale si c'est le prof
+const FR_IDK = '🤷 No lo sé';
+const isFr = (c) => !!c && c.type === 'frances';
+const frExam = (c) => c.by === FR_LEARNER;
+let frLobby = null;
 let dice;
 
 // ------------------------------------------------------------------ stockage
@@ -65,6 +72,12 @@ function start() {
   net.useRoom(S.roomKey);
   net.watchConnection((on) => document.body.classList.toggle('offline', !on));
   net.watchRoom(onRoom);
+  net.watchFrances((v) => {
+    S.frHist = v;
+    if (S.game) syncFrances(S.game);
+    if (document.getElementById('scr-frhist')?.classList.contains('on')) showFrances(true);
+    if (frLobby) frLobby();
+  });
   if (S.me) net.presence(S.me);
   setInterval(tickTyping, 1000);
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
@@ -226,10 +239,10 @@ function phaseLine(g) {
   const c = g.card;
   const L = NAME(c.by), O = NAME(other(c.by));
   switch (c.phase) {
-    case 'answer': return `${L} responde…`;
+    case 'answer': return isFr(c) ? (frExam(c) ? `${L} responde su examen de francés…` : `${L} da la clase de francés…`) : `${L} responde…`;
     case 'ask': return `${O} escribe una pregunta…`;
     case 'vr': return `${L} elige verdad o reto…`;
-    case 'judge': return `${O} decide si vale…`;
+    case 'judge': return isFr(c) ? (frExam(c) ? `${O} corrige el examen…` : `${O} decide si fue buen profe…`) : `${O} decide si vale…`;
     case 'rescue': return `${O} decide si propone un minijuego…`;
     case 'mg': return '¡Minijuego!';
     case 'back2': return `${L} retrocede 2 casillas`;
@@ -369,6 +382,7 @@ function turnBanner(k) {
 
 function afterState(prev, g) {
   autoSave(prev, g);
+  syncFrances(g);
   // c'est mon tour
   if (prev && g.status === 'playing' && !g.card && prev.card && g.turn !== prev.turn && !g.done[g.turn]) turnBanner(g.turn);
   if (g.status === 'playing' && !g.card && g.turn === S.me && (!prev || prev.turn !== S.me || prev.card)) {
@@ -558,7 +572,8 @@ function cardHead(g) {
   const badge = c.type === 'vr' && c.vr ? { text: c.vr === 'verdad' ? 'Verdad' : 'Reto', cls: 'b-vr' } : TYPE_BADGE[c.type] || { text: '', cls: '' };
   // l'intitule de la case n'est repete en titre que s'il differe de la question
   const sameAsQ = ['sincero', 'foto', 'back2'].includes(c.type) && c.phase !== 'mg';
-  const mood = c.qid && QBY[c.qid] && c.phase !== 'mg' ? MOODS[QBY[c.qid].mood] : null;
+  const mq = c.phase !== 'mg' && c.qid ? QBY[c.qid] : null;
+  const mood = !mq ? null : mq.fr ? { icon: '🥐', name: `Nivel ${mq.lvl}` } : MOODS[mq.mood];
   return h('div', { class: 'card-head' },
     h('div', { class: 'badges' },
       h('span', { class: `badge ${badge.cls}`, text: badge.text }),
@@ -607,10 +622,34 @@ function answerBubble(g) {
   return h('div', { class: 'answer' }, h('small', { text: `Respuesta de ${NAME(c.by)}:` }), h('p', { text: `«${c.answer || '…'}»` }));
 }
 
+/** La reponse attendue et l'astuce du cours : pour le prof, puis pour les deux a la correction. */
+function frKey(c) {
+  return h('div', { class: 'fr-key' },
+    h('small', { text: 'Respuesta' }),
+    h('p', { text: c.fa || '…' }),
+    c.tip ? h('span', { class: 'fr-tip', text: `💡 ${c.tip}` }) : null);
+}
+
+/** Ce qui a ete repondu + la correction (cachee a l'apprenante tant que le prof n'a pas corrige). */
+function frAnswer(g, reveal) {
+  const c = g.card;
+  if (frExam(c)) return reveal || S.me !== c.by ? [answerBubble(g), frKey(c)] : [answerBubble(g)];
+  return [
+    h('div', { class: 'fr-knew' + (c.knew ? ' ok' : ''), text: c.knew ? `✓ ${NAME(FR_LEARNER)} lo sabía` : `📚 ${NAME(c.by)} se lo enseñó` }),
+    frKey(c)];
+}
+
 function questionBlock(g) {
   const c = g.card;
   const isL = S.me === c.by;
   const L = NAME(c.by), O = NAME(other(c.by));
+  if (c.type === 'frances') {
+    const ale = PLAYERS[FR_LEARNER].short, profe = PLAYERS[other(FR_LEARNER)].short;
+    const small = frExam(c)
+      ? (isL ? 'Examen de francés: responde por escrito ✍️' : `Examen de ${ale}: responde por escrito`)
+      : (isL ? `Hazle esta pregunta a ${ale} en voz alta:` : `${profe} te hace esta pregunta en voz alta:`);
+    return h('div', { class: 'card-q' }, h('small', { text: small }), h('p', { class: 'q', text: c.q }));
+  }
   if (c.type === 'adivina') {
     return h('div', { class: 'card-q' },
       h('small', { text: isL ? `Adivina la respuesta de ${O}` : `${L} tiene que adivinar tu respuesta` }),
@@ -667,7 +706,22 @@ function cardView(g) {
           onclick: (e) => { e.currentTarget.disabled = true; sfx.play('tick'); net.act((x) => R.reroll(x, me)); },
         }, h('span', { class: 'rr-i', text: '🔄' }), h('span', { text: 'Otra pregunta' }), h('small', { text: '1 por partida' })));
       }
-      if (c.type === 'foto') {
+      if (c.type === 'frances') {
+        if (frExam(c) && isL) {
+          const ta = textBox('Tu respuesta…', typingPing);
+          ta.rows = 2;
+          for (const [k, v] of [['lang', 'fr'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) ta.setAttribute(k, v);
+          main.append(ta);
+          foot.append(actBtn(FR_IDK, (x) => R.answer(x, me, { text: FR_IDK }), 'ghost'),
+            actBtn('Enviar ✨', (x) => (ta.value.trim() ? R.answer(x, me, { text: ta.value }) : null)));
+        } else if (frExam(c)) {
+          main.append(frKey(c), waitLine(`${L} está escribiendo su respuesta…`), typing);
+        } else if (isL) {
+          main.append(frKey(c), h('p', { class: 'lead', text: `¿${NAME(FR_LEARNER)} lo sabía?` }));
+          foot.append(actBtn('📚 Se lo enseñé', (x) => R.answer(x, me, { knew: false }), 'ghost'),
+            actBtn('✓ ¡Lo sabía!', (x) => R.answer(x, me, { knew: true }), 'yes'));
+        } else main.append(waitLine(`Respóndele a ${L} en voz alta… 🗣️`));
+      } else if (c.type === 'foto') {
         if (isL) {
           const preview = h('img', { class: 'photo', alt: '', hidden: true });
           let data = '';
@@ -714,16 +768,17 @@ function cardView(g) {
     }
 
     case 'judge':
-      main.append(questionBlock(g), answerBubble(g));
+      main.append(questionBlock(g), ...(isFr(c) ? frAnswer(g, false) : [answerBubble(g)]));
       if (!isL) {
-        const qtxt = c.type === 'adivina' ? '¿Acertó?' : c.vr === 'reto' ? '¿Cumplió el reto?' : c.type === 'foto' ? '¿Vale la cara divertida?' : '¿Te convence su respuesta?';
+        const qtxt = isFr(c) ? (frExam(c) ? '¿Es correcto?' : '¿Buen profe? ¿Le das el punto?') : c.type === 'adivina' ? '¿Acertó?' : c.vr === 'reto' ? '¿Cumplió el reto?' : c.type === 'foto' ? '¿Vale la cara divertida?' : '¿Te convence su respuesta?';
         main.append(h('p', { class: 'lead', text: qtxt }));
         foot.append(actBtn('✗ No', (x) => R.judge(x, me, false), 'no'), actBtn('✓ ¡Sí!', (x) => R.judge(x, me, true), 'yes'));
-      } else main.append(waitLine(`Esperando el veredicto de ${O}…`));
+      } else main.append(waitLine(isFr(c) && frExam(c) ? `${O} está corrigiendo tu respuesta…` : `Esperando el veredicto de ${O}…`));
       break;
 
     case 'rescue':
-      main.append(questionBlock(g), answerBubble(g), h('div', { class: 'verdict ko', text: c.type === 'adivina' ? '✗ No acertó' : '✗ No vale' }));
+      main.append(questionBlock(g), ...(isFr(c) ? frAnswer(g, true) : [answerBubble(g)]),
+        h('div', { class: 'verdict ko', text: isFr(c) ? (frExam(c) ? '✗ No es correcto' : '✗ Sin punto para el profe') : c.type === 'adivina' ? '✗ No acertó' : '✗ No vale' }));
       if (!isL) {
         main.append(h('p', { class: 'lead', text: `¿Le das a ${L} una oportunidad de recuperar el punto?` }),
           h('p', { class: 'note', text: `Minijuego al azar: si ${L} gana, recupera el punto. Si pierde, tú ganas 3 puntos.` }));
@@ -758,9 +813,10 @@ function cardView(g) {
     case 'result': {
       const p = c.pts || {};
       const win = Object.entries(p).find(([, v]) => v > 0);
-      if (c.answer || c.photo || c.vr) main.append(questionBlock(g), answerBubble(g));
+      if (isFr(c)) main.append(questionBlock(g), ...frAnswer(g, true));
+      else if (c.answer || c.photo || c.vr) main.append(questionBlock(g), answerBubble(g));
       if (g.mg) main.append(h('div', { class: 'verdict mg', text: mgSummary(g.mg) }));
-      else main.append(h('div', { class: `verdict ${c.ok ? 'ok' : 'ko'}`, text: c.ok ? (c.type === 'adivina' ? '✓ ¡Acertó!' : '✓ ¡Vale!') : '✗ Sin punto' }));
+      else main.append(h('div', { class: `verdict ${c.ok ? 'ok' : 'ko'}`, text: c.ok ? (isFr(c) ? (frExam(c) ? '✓ ¡Correcto!' : '✓ ¡Buena clase!') : c.type === 'adivina' ? '✓ ¡Acertó!' : '✓ ¡Vale!') : '✗ Sin punto' }));
       main.append(h('div', { class: 'points ' + (win ? 'pos' : 'zero') },
         win ? h('span', { text: `+${win[1]} punto${win[1] > 1 ? 's' : ''} para ${NAME(win[0])}` }) : h('span', { text: 'Sin puntos esta vez' }),
         win ? h('span', { class: `tok tok-${win[0]}`, text: win[0] }) : null));
@@ -881,32 +937,57 @@ function showWho() {
     h('p', { class: 'note', text: 'Tu teléfono lo recordará. Puedes cambiarlo en el menú ☰.' }));
 }
 
+/** Selecteur a pastilles : opts = [[valeur, libelle], ...]. */
+function seg(opts, get, set) {
+  const wrap = h('div', { class: 'seg' });
+  const draw = () => {
+    clear(wrap);
+    for (const [v, label] of opts) wrap.append(h('button', { class: get() === v ? 'on' : '', text: label, onclick: () => { set(v); draw(); } }));
+  };
+  draw();
+  return wrap;
+}
+
 function showLobby() {
   const g = S.game;
   let first = 'rand';
   let endMode = (g && g.endMode) || 'both';
   let qmode = load('qmode') || 'nuevas';
   if (!QMODES.some((m) => m.id === qmode)) qmode = 'nuevas';
+  let frlvl = Math.min(FR_MAX, Math.max(1, Number(load('frlvl')) || 1));
   const qhint = h('p', { class: 'note qhint' });
   const qgrid = h('div', { class: 'qmodes' });
+  // mode francais : niveau du cours (cumulatif) et rappel de l'historique
+  const frNote = h('p', { class: 'note' });
+  const drawFr = () => {
+    const st = frStats(S.frHist);
+    const pool = FR.filter((q) => q.lvl <= frlvl);
+    const done = pool.filter((q) => st[q.id]).length;
+    const again = pool.filter((q) => st[q.id] && !st[q.id].lastOk).length;
+    frNote.textContent = `Hasta «${FR_LEVELS[frlvl]}»: ${pool.length} preguntas · ${done} ya respondidas${again ? ` · ${again} por repasar` : ''}`;
+  };
+  const frBox = h('div', { class: 'fr-box' },
+    h('label', { text: `Nivel del curso de ${PLAYERS[FR_LEARNER].short}` }),
+    seg(Array.from({ length: FR_MAX }, (_, i) => [i + 1, String(i + 1)]), () => frlvl, (v) => { frlvl = v; store('frlvl', String(v)); drawFr(); }),
+    frNote,
+    h('button', { class: 'fr-link', text: '🥐 Ver el historial de francés', onclick: () => showFrances() }));
+  frLobby = drawFr;
   const drawQ = () => {
     clear(qgrid);
     for (const m of QMODES) {
-      qgrid.append(h('button', { class: 'qm' + (m.id === qmode ? ' on' : ''), onclick: () => { qmode = m.id; store('qmode', m.id); sfx.play('tick'); drawQ(); } },
-        h('span', { class: 'qm-i', text: m.icon }), h('span', { text: m.name })));
+      const cls = (m.apart ? 'qm qm-fr' : 'qm') + (m.id === qmode ? ' on' : '');
+      const pickQ = () => { qmode = m.id; store('qmode', m.id); sfx.play('tick'); drawQ(); };
+      qgrid.append(m.apart
+        ? h('button', { class: cls, onclick: pickQ }, h('span', { class: 'fr-flag' }),
+          h('span', { class: 'qm-t' }, h('b', { text: m.name }), h('small', { text: `${PLAYERS[FR_LEARNER].short} aprende · ${PLAYERS[other(FR_LEARNER)].short} enseña` })),
+          h('span', { class: 'qm-i', text: m.icon }))
+        : h('button', { class: cls, onclick: pickQ }, h('span', { class: 'qm-i', text: m.icon }), h('span', { text: m.name })));
     }
     qhint.textContent = QMODES.find((m) => m.id === qmode).hint;
+    frBox.hidden = qmode !== 'frances';
+    drawFr();
   };
   drawQ();
-  const seg = (opts, get, set) => {
-    const wrap = h('div', { class: 'seg' });
-    const draw = () => {
-      clear(wrap);
-      for (const [v, label] of opts) wrap.append(h('button', { class: get() === v ? 'on' : '', text: label, onclick: () => { set(v); draw(); } }));
-    };
-    draw();
-    return wrap;
-  };
   const deckA = g ? (g.deck.A.length + g.newq.A.length) : 0;
   const deckJ = g ? (g.deck.J.length + g.newq.J.length) : 0;
   const playing = g && g.status === 'playing';
@@ -920,7 +1001,7 @@ function showLobby() {
     h('label', { text: '¿Cuándo termina?' }),
     seg([['both', 'Cuando los dos llegan'], ['first', 'Cuando llega el primero']], () => endMode, (v) => { endMode = v; }),
     h('label', { text: 'Preguntas de las casillas' }),
-    qgrid, qhint,
+    qgrid, qhint, frBox,
     (deckA || deckJ) ? h('p', { class: 'note', text: `Preguntas nuevas para «Verdad»: ${deckA} de ${NAME('A')} · ${deckJ} de ${NAME('J')}` }) : null,
     h('button', {
       class: 'btn big', text: '¡Empezar! 💘', onclick: async (e) => {
@@ -928,7 +1009,7 @@ function showLobby() {
         sfx.unlock();
         const f = first === 'rand' ? (Math.random() < 0.5 ? 'A' : 'J') : first;
         if (S.game && S.game.log.length) await net.archive(S.game);
-        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode }));
+        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode, frlvl, frhist: S.frHist }));
         S.lobbyForced = false;
         hide('lobby');
         hide('end');
@@ -955,6 +1036,7 @@ function showEnd(g) {
     h('div', { class: 'final-scores' },
       ...['A', 'J'].map((k) => h('div', { class: 'fs' + (winner === k ? ' win' : '') }, h('span', { class: `tok big tok-${k}`, text: k }), h('b', { text: g.score[k] }), h('small', { text: NAME(k) })))),
     h('button', { class: 'btn ghost', text: '📜 Ver todas nuestras respuestas', onclick: showHistory }),
+    g.qmode === 'frances' ? h('button', { class: 'btn ghost', text: '🥐 Historial de francés', onclick: () => showFrances() }) : null,
     h('h2', { text: 'Al final, cada uno crea 5 preguntas nuevas' }),
     h('p', { class: 'note', text: `Aparecerán en la próxima partida cuando ${NAME(other(S.me))} elija «Verdad».` }),
     ...inputs,
@@ -983,11 +1065,19 @@ function showHistory() {
   for (const l of log) {
     const t = BOARD.tiles[l.n];
     const pts = Object.entries(l.pts || {}).filter(([, v]) => v > 0).map(([k, v]) => `+${v} ${PLAYERS[k].short}`).join(' ');
+    // carte de francais : examen ecrit (l'apprenante est tombee) ou classe orale (le prof)
+    const fr = l.type === 'frances' && !l.skip;
+    const exam = fr && l.by === FR_LEARNER;
+    const good = fr && !exam ? !!l.knew : l.ok;
+    const status = !fr ? (l.ok ? '✓ vale' : l.skip ? '⏭️ carta cerrada' : l.mg ? mgLine(l) : '✗ no vale')
+      : exam ? (l.ok ? '✓ correcto' : `✗ por repasar${l.mg ? ' · ' + mgLine(l) : ''}`)
+        : (l.knew ? `✓ ${PLAYERS[FR_LEARNER].short} lo sabía` : '📚 aprendido en clase');
     const item = h('div', { class: 'hist-item' },
       h('div', { class: 'hist-top' }, h('span', { class: `tok tok-${l.by}`, text: l.by }), h('b', { text: tileLabel(l) }), h('span', { class: 'pts', text: pts || '—' })),
       l.q && l.q !== tileLabel(l) ? h('div', { class: 'hist-q', text: l.q }) : null,
       l.a ? h('div', { class: 'hist-a', text: `«${l.a}»` }) : null,
-      h('small', { class: l.ok ? 'ok' : 'ko', text: l.ok ? '✓ vale' : l.skip ? '⏭️ carta cerrada' : l.mg ? mgLine(l) : '✗ no vale' }));
+      fr && l.fa ? h('div', { class: 'fr-ans', text: l.fa }) : null,
+      h('small', { class: good ? 'ok' : 'ko', text: status }));
     if (l.photo) {
       const img = h('img', { class: 'photo small', alt: 'foto' });
       net.loadPhoto(l.photo).then((u) => { if (u) img.src = u; });
@@ -995,7 +1085,62 @@ function showHistory() {
     }
     list.append(item);
   }
-  screen('hist', closeBtn('hist'), h('h1', { text: 'Nuestras respuestas' }), list);
+  screen('hist', closeBtn('hist'), h('h1', { text: 'Nuestras respuestas' }),
+    g && g.qmode === 'frances' ? h('button', { class: 'btn ghost', text: '🥐 Historial de francés (todas las partidas)', onclick: () => showFrances() }) : null,
+    list);
+}
+
+// ------------------------------------------------------------------ historial de frances
+/** Recopie chaque carte de francais terminee dans l'historique permanent de la salle (une fiche par carte). */
+function syncFrances(g) {
+  if (!S.frHist || !g || !g.log) return;
+  for (const l of g.log) {
+    if (!l || l.type !== 'frances' || l.skip || !l.cid || !l.qid) continue;
+    if (S.frHist[l.cid] || S.frSent[l.cid]) continue;
+    S.frSent[l.cid] = 1;
+    const exam = l.by === FR_LEARNER;
+    net.saveFrances(l.cid, {
+      qid: l.qid, at: l.at || Date.now(), g: g.id || '', m: exam ? 'e' : 'c',
+      ok: (exam ? l.ok : l.knew) ? 1 : 0,
+      a: exam && l.a && l.a !== FR_IDK ? l.a : '',
+    }).catch(() => { delete S.frSent[l.cid]; });
+  }
+}
+
+/** Toutes les questions de francais deja repondues, d'une partie a l'autre : sues ou a revoir. */
+function showFrances(keep) {
+  const st = frStats(S.frHist);
+  const rows = FR.filter((q) => st[q.id]).map((q) => ({ q, s: st[q.id] })).sort((a, b) => b.s.last - a.s.last);
+  const known = rows.filter((r) => r.s.lastOk).length;
+  const f = S.frFilter;
+  const shown = rows.filter((r) => (f === 'ko' ? !r.s.lastOk : f === 'ok' ? r.s.lastOk : true));
+  const day = (t) => new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+  const list = h('div', { class: 'hist' });
+  if (!S.frHist) list.append(h('p', { class: 'note', text: 'Cargando…' }));
+  else if (!rows.length) list.append(h('p', { class: 'note', text: 'Todavía no hay preguntas respondidas. Elijan «Clase de francés» al empezar una partida 🥐' }));
+  else if (!shown.length) list.append(h('p', { class: 'note', text: f === 'ko' ? '¡Nada por repasar! 🎉' : 'Todavía ninguna.' }));
+  for (const { q, s } of shown) {
+    list.append(h('div', { class: 'hist-item fr-item' + (s.lastOk ? '' : ' again') },
+      h('div', { class: 'hist-top' }, h('b', { text: q.label }), h('span', { class: 'pts', text: `Nivel ${q.lvl}` })),
+      h('div', { class: 'hist-q', text: q.q }),
+      h('div', { class: 'fr-ans', text: q.a }),
+      s.a && s.aAt === s.last ? h('div', { class: 'hist-a', text: `${NAME(FR_LEARNER)} escribió: «${s.a}»` }) : null,
+      h('small', { class: s.lastOk ? 'ok' : 'ko', text: `${s.lastOk ? '✓ sabida' : '✗ por repasar'} · ${s.ok} ✓ / ${s.ko} ✗ · ${day(s.last)}` })));
+  }
+  const old = document.getElementById('scr-frhist');
+  const open = !!old && old.classList.contains('on');
+  const top = keep && open ? old.firstChild.scrollTop : 0;
+  if (old && !open) document.body.append(old); // toujours au-dessus des autres ecrans
+  const el = screen('frhist', closeBtn('frhist'),
+    h('h1', { text: 'Historial de francés' }),
+    h('div', { class: 'fr-sum' },
+      h('div', null, h('b', { text: rows.length }), h('small', { text: 'respondidas' })),
+      h('div', { class: 'ok' }, h('b', { text: known }), h('small', { text: 'sabidas' })),
+      h('div', { class: 'ko' }, h('b', { text: rows.length - known }), h('small', { text: 'por repasar' }))),
+    h('p', { class: 'note', text: `${rows.length} de las ${FR.length} preguntas del curso` }),
+    seg([['all', 'Todas'], ['ko', 'Por repasar'], ['ok', 'Sabidas']], () => S.frFilter, (v) => { S.frFilter = v; showFrances(); }),
+    list);
+  el.firstChild.scrollTop = top;
 }
 
 function showRules() {
@@ -1087,6 +1232,7 @@ function showMenu() {
   }
   list.append(
     opt('📜', 'Nuestras respuestas', null, go(showHistory)),
+    opt('🥐', 'Historial de francés', `Lo que ${PLAYERS[FR_LEARNER].short} ya sabe y lo que toca repasar`, go(() => showFrances())),
     opt('📖', 'Reglas', null, go(showRules)),
     opt(sfx.isMuted() ? '🔊' : '🔇', sfx.isMuted() ? 'Activar el sonido' : 'Silenciar', null, go(toggleSound)),
     opt('🔗', `Enviar su enlace a ${NAME(o)}`, null, copy),

@@ -106,6 +106,7 @@ export const TYPE_BADGE = {
   sincero: { text: 'Con sinceridad', cls: 'b-sincero' },
   vr: { text: 'Verdad o reto', cls: 'b-vr' },
   foto: { text: 'Foto', cls: 'b-foto' },
+  frances: { text: 'Francés', cls: 'b-frances' },
   libre: { text: 'Pregunta libre', cls: 'b-libre' },
   back2: { text: '¡Oh no!', cls: 'b-back' },
   meta: { text: '¡Meta!', cls: 'b-meta' },
@@ -118,4 +119,5 @@ export const RULES = [
   ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego al azar: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
   ['😜', '«Retrocede 2 casillas»: retrocedes y respondes la casilla donde caes. «Verdad o reto»: eliges tú.'],
   ['💘', 'Al final, cada uno crea 5 preguntas nuevas: aparecerán en la próxima partida cuando el otro elija «Verdad».'],
+  ['🥐', 'Modo «Clase de francés»: si cae Ale, escribe su respuesta y Jaeme la corrige; si cae Jaeme, le hace la pregunta en voz alta. Todo queda guardado en el historial de francés.'],
 ];
