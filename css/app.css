@@ -735,6 +735,9 @@ body.offline .net-off { display: block; }
 
 /* ------------------------------------------------------------------ clase de frances */
 .b-frances { background: #3d62c4; }
+/* icones sur mesure du plateau du francais, dans les puces de la carte */
+.badge-img { width: 17px; height: 17px; margin: -3px 5px -3px -4px; vertical-align: middle; }
+.mood-img { width: 18px; height: 18px; margin: -3px 5px -3px -4px; vertical-align: middle; }
 .card.m-frances { box-shadow: 0 26px 60px rgba(50, 70, 150, .32), inset 0 0 0 3px #fff6f3, inset 0 -90px 120px -60px rgba(80, 120, 220, .2); }
 .card.m-frances .mood { background: #eef3ff; border-color: #c3d2f5; color: #3d5aa8; }
 .fr-flag { flex: none; width: 30px; height: 20px; border-radius: 4px; background: linear-gradient(90deg, #3d62c4 0 33.4%, #fff 33.4% 66.6%, #e2574e 66.6%); box-shadow: 0 0 0 1.5px var(--line); }
@@ -816,16 +819,23 @@ button.qz-opt.picked { opacity: 1; border-color: #2a7fb8; background: #e6f3fa; }
   .card.qz .card-q .q { margin-top: 3px; font-size: 15.5px; line-height: 1.2; }
 }
 body[data-board="viaje"] .brand { font-size: 19px; }
+/* plateau « Petit à petit » : titre a la craie verte, poussiere de craie, mot piege du « faux ami » */
+body[data-board="clase"] .brand { color: #2f8a68; }
+body[data-board="clase"] .brand-heart { color: #f0b429; }
+.spark.chalk { width: .7%; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .85)); animation-duration: 5.2s; }
+.faux { margin: 0; padding: 10px 14px; border-radius: 14px; background: #2f5d4c; color: #f6f1e4; border: 3px solid #b98a56; text-align: center; font-size: 15px; font-weight: 700; line-height: 1.4; }
 /* lobby : choix du plateau */
-.boards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.boards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sheet p.bd-blurb { margin-top: -2px; font-size: 13px; }
 .bd { display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 8px; border: 2px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink2); font-family: 'Quicksand', sans-serif; text-align: center; cursor: pointer; transition: transform .12s, border-color .2s; }
 .bd:active { transform: scale(.98); }
 .bd.on { border-color: var(--rose); box-shadow: 0 0 0 2px var(--rose) inset; background: #fff6f8; }
 .bd img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; background: var(--line); }
-.bd b { font-size: 14px; line-height: 1.2; color: var(--ink); }
+.bd b { font-size: 13px; line-height: 1.2; color: var(--ink); }
 .bd small { font-size: 11.5px; font-weight: 600; line-height: 1.25; color: var(--soft); }
 .lobby-q { display: flex; flex-direction: column; gap: 12px; }
 .lobby-q[hidden], .vj-box[hidden] { display: none; }
+@media (max-width: 420px) { .boards { gap: 5px; } .bd { padding: 4px 3px 6px; } .bd b { font-size: 11.5px; } }
 .vj-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 16px; background: #eef7fb; border: 2px solid #b9dcea; }
 .vj-box .fr-link { color: #1f5f86; }
 .vj-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

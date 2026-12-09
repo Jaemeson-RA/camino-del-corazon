@@ -1,8 +1,8 @@
 // Plateau : fond, stickers animes, effets d'ambiance, pions, camera (zoom),
 // creux des dalles soulevees.
-import { BOARDS } from './boards.js?v=202612082342';
-import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202612082342';
-import { play } from './sfx.js?v=202612082342';
+import { BOARDS } from './boards.js?v=202612090035';
+import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202612090035';
+import { play } from './sfx.js?v=202612090035';
 
 let cur = BOARDS.corazon; // plateau affiche
 let T = cur.data.tiles;
@@ -86,7 +86,8 @@ function dress() {
     board.insertBefore(el, holesEl);
   }
   if (cur.id === 'corazon') buildAmbience();
-  else buildTravel();
+  else if (cur.id === 'viaje') buildTravel();
+  else buildClass();
 }
 
 /** Change de plateau (nouvelle partie sur un autre plateau). Renvoie true s'il a change. */
@@ -155,6 +156,11 @@ function buildTravel() {
   [[30, 36], [70, 37], [14, 36], [22, 64], [45, 66], [60, 63]].forEach(([x, y], i) => board.append(h('div', { class: 'spark sea', style: { left: pct(x), top: pct(y), animationDelay: `${(i * 0.9) % 4}s` } })));
 }
 
+/** Plateau « clase » : poussiere de craie qui scintille sur le tableau noir. */
+function buildClass() {
+  [[6, 10], [33, 5], [56, 13], [92, 22], [96, 58], [4, 86], [58, 91]].forEach(([x, y], i) => board.append(h('div', { class: 'spark chalk', style: { left: pct(x), top: pct(y), animationDelay: `${(i * 0.7) % 4}s` } })));
+}
+
 // petits coeurs qui montent dans les marges (plateau d'origine seulement)
 function floatHeart() {
   if (cur.id !== 'corazon' || document.hidden || board.querySelectorAll('.float-heart').length > 5) return;
@@ -176,7 +182,7 @@ function pawnSpot(p, k, posAll) {
   const t = T[phys(k, p)];
   let [x, y] = t.pawn;
   const shared = posAll && phys('A', posAll.A || 0) === phys('J', posAll.J || 0);
-  if (shared) x += pawnKey[k][0] * Math.min(2.2, Math.max(cur.mirror ? 1.6 : 0, t.box[2] * 0.2));
+  if (shared) x += pawnKey[k][0] * Math.min(2.2, Math.max(cur.id === 'corazon' ? 0 : 1.6, t.box[2] * 0.2));
   return [x, y];
 }
 
@@ -294,7 +300,7 @@ export function showHole(n, on) {
 
 /** Petit choc quand la dalle se repose. */
 export function settleTile(n) {
-  if (!cur.mirror && n >= T.length - 1) return; // le coeur final n'est pas une dalle
+  if (cur.id === 'corazon' && n >= T.length - 1) return; // le coeur final n'est pas une dalle
   const t = T[n];
   const el = h('img', { class: 'settle', src: tileFaces[n] || `${cur.base}/tiles/face_${String(n).padStart(2, '0')}.webp`, alt: '',
     style: { left: pct(t.box[0]), top: pct(t.box[1]), width: pct(t.box[2]), height: pct(t.box[3]) } });

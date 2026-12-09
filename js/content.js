@@ -120,7 +120,20 @@ export const RULES = [
   ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego al azar: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
   ['😜', '«Retrocede 2 casillas»: retrocedes y respondes la casilla donde caes. «Verdad o reto»: eliges tú.'],
   ['💘', 'Al final, cada uno crea 5 preguntas nuevas: aparecerán en la próxima partida cuando el otro elija «Verdad».'],
-  ['🥐', 'Modo «Clase de francés»: si cae Ale, escribe su respuesta y Jaeme la corrige; si cae Jaeme, le hace la pregunta en voz alta. Todo queda guardado en el historial de francés.'],
+  ['🥐', 'La clase de francés tiene su propio tablero, «Petit à petit» (se elige al empezar la partida): si cae Ale, escribe su respuesta y Jaeme la corrige; si cae Jaeme, le hace la pregunta en voz alta. Todo queda guardado en el historial de francés.'],
+];
+
+// Plateau « Petit à petit » (la classe de francais)
+export const RULES_CLASE = [
+  ['🥐', 'La clase de francés: Ale aprende y Jaeme enseña. Por turnos, cada uno lanza el dado y avanza por la pizarra, columna por columna, desde «Départ» hasta «Bravo !».'],
+  ['✍️', 'Si cae Ale en una casilla de pregunta: examen escrito. Escribe su respuesta y Jaeme la corrige. Si está bien: +1 punto.'],
+  ['🗣️', 'Si cae Jaeme: clase en voz alta. Le hace la pregunta a Ale, anota si la sabía, y Ale decide si fue buen profe: +1 punto.'],
+  ['🎨', 'El color de la casilla dice de qué va: 📖 vocabulario, 💬 frases para traducir, ✏️ gramática y 🗣️ a hablar.'],
+  ['🎯', '«Défi»: un mini reto en francés. «Chanson»: una canción belga en francés para escuchar juntos. «Pregunta libre»: tu pareja te pregunta algo en francés.'],
+  ['🌀', '«Faux ami»: una palabra tramposa que se parece al español… y retrocedes 2 casillas.'],
+  ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
+  ['🔄', '«Otra pregunta»: una vez por partida. Las preguntas falladas vuelven primero en las próximas partidas.'],
+  ['📒', 'Todo queda guardado en el historial de francés: lo que Ale ya sabe y lo que toca repasar.'],
 ];
 
 // Plateau « De Bruselas a Caracas »

@@ -3,7 +3,7 @@
 // Format : [id, categorie, question, [bonne reponse, fausse, fausse], dato]
 // Les ids sont stables (historique Firebase « -quiz ») : ajouter en fin de bloc,
 // ne jamais renumeroter ni reutiliser un id.
-import { pick } from './util.js?v=202612082342';
+import { pick } from './util.js?v=202612090035';
 
 export const CATS = {
   historia: { label: 'Historia', icon: '🏛️' },
@@ -377,11 +377,12 @@ export const MUSIC_TASKS = [
 ];
 
 // Tire une chanson de `country` et un mini reto, hors `used` ({id: 1}) si possible.
-export function drawSong(country, used = {}) {
-  const pool = SONGS[country];
+// only = ids permis (plateau du francais : chansons en francais), tasks = autre liste de mini retos.
+export function drawSong(country, used = {}, { only = null, tasks: list = MUSIC_TASKS } = {}) {
+  const pool = SONGS[country].filter(([id]) => !only || only.includes(id));
   const cand = pool.filter(([id]) => !used[id]);
   const [id, t, a, y, yt, fact, inst] = pick(cand.length ? cand : pool);
-  const tasks = MUSIC_TASKS.filter(([, , lyr]) => !(inst && lyr));
+  const tasks = list.filter(([, , lyr]) => !(inst && lyr));
   const free = tasks.filter(([tid]) => !used[tid]);
   const [tid, task] = pick(free.length ? free : tasks);
   return { id, tid, task, fact, mus: { id, yt, t, a, y } };

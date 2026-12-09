@@ -1,6 +1,7 @@
 // Plateaux disponibles. Une partie garde le sien dans g.board (absent = le plateau d'origine).
-import { BOARD } from './board-data.js?v=202612082342';
-import { VIAJE } from './viaje-data.js?v=202612082342';
+import { BOARD } from './board-data.js?v=202612090035';
+import { VIAJE } from './viaje-data.js?v=202612090035';
+import { CLASE } from './clase-data.js?v=202612090035';
 
 export const BOARDS = {
   corazon: {
@@ -11,6 +12,11 @@ export const BOARDS = {
   viaje: {
     id: 'viaje', name: 'De Bruselas a Caracas', icon: '✈️', base: 'assets/viaje', data: VIAJE, mirror: true,
     blurb: 'Quiz de historia y cultura: cada uno viaja al país del otro.',
+  },
+  // la classe de francais : un tableau noir, Alejandra apprend et Jaemeson enseigne
+  clase: {
+    id: 'clase', name: 'Petit à petit', icon: '🥐', base: 'assets/clase', data: CLASE, mirror: false,
+    blurb: 'Clase de francés en la pizarra: si cae Ale, examen escrito; si cae Jaeme, clase en voz alta.',
   },
 };
 

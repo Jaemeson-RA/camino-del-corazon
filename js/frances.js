@@ -2,8 +2,8 @@
 // Banque tiree du cours « Petit à petit » (memes lecons, meme vocabulaire),
 // rangee par lecon. L'etiquette de la lecon s'ecrit sur la dalle.
 // Les consignes sont en espagnol et s'adressent toujours a Alejandra.
-import { PLAYERS, other } from './content.js?v=202612082342';
-import { pick } from './util.js?v=202612082342';
+import { PLAYERS, other } from './content.js?v=202612090035';
+import { pick } from './util.js?v=202612090035';
 
 /** Qui apprend (l'autre enseigne). */
 export const FR_LEARNER = 'A';
@@ -456,7 +456,22 @@ const BANK = {
 const PROFE = PLAYERS[other(FR_LEARNER)].name;
 const named = (s) => String(s || '').replaceAll('{o}', PROFE);
 
-/** Toutes les questions : { id, fr, type, mood, lesson, label, lvl, q, a, tip }. */
+/** Sortes de questions du plateau « Petit à petit » : une couleur de dalle chacune. */
+export const FR_CATS = {
+  voc: { icon: '📖', img: 'assets/clase/icons/voc.svg', name: 'Vocabulario' },
+  fra: { icon: '💬', img: 'assets/clase/icons/fra.svg', name: 'Frases' },
+  gra: { icon: '✏️', img: 'assets/clase/icons/gra.svg', name: 'Gramática' },
+  hab: { icon: '🗣️', img: 'assets/clase/icons/hab.svg', name: 'A hablar' },
+};
+// la sorte se deduit de la consigne : mot a traduire, phrase a traduire, consigne orale, sinon grammaire
+const catOf = (q) => {
+  if (/^¿(Cómo se dice|Qué significan?|Qué número|Qué quiere decir) /.test(q)) return 'voc';
+  if (q.startsWith('Traduce al francés')) return 'fra';
+  if (/^(Di|Dile|Cuenta|Pregúntale|Termina|Describe|Hazle|Mira|Presenta|Compárate|Da|Deletrea|Responde)[ :,]/.test(q)) return 'hab';
+  return 'gra';
+};
+
+/** Toutes les questions : { id, fr, type, mood, lesson, label, lvl, cat, q, a, tip }. */
 export const FR = [];
 for (const [lesson, list] of Object.entries(BANK)) {
   const [label, lvl] = LESSONS[lesson];
@@ -464,7 +479,7 @@ for (const [lesson, list] of Object.entries(BANK)) {
     if (!row) return;
     FR.push({
       id: 'f' + lesson + String.fromCharCode(97 + i), fr: 1, type: 'frances', mood: 'frances',
-      lesson, label, lvl, q: named(row[0]), a: named(row[1]), tip: named(row[2]),
+      lesson, label, lvl, cat: catOf(row[0]), q: named(row[0]), a: named(row[1]), tip: named(row[2]),
     });
   });
 }
@@ -527,12 +542,135 @@ export function drawFrances(tiles, { lvl = 1, hist = null } = {}) {
   return qs;
 }
 
-/** « Otra pregunta » en mode francais : une question du niveau, absente du plateau. */
-export function rerollFrances(g, onBoard) {
+/**
+ * Tirage du plateau « Petit à petit » : une question par dalle, de la sorte de la dalle
+ * (tiles = [{ n, cat }]). Meme priorite que drawFrances : ratees d'abord, puis jamais
+ * posees, puis sues ; les plus faciles pres du depart. Renvoie { t1: 'f11a', ... }.
+ */
+export function drawClase(tiles, { lvl = 1, hist = null } = {}) {
+  const st = frStats(hist);
+  const pool = FR.filter((q) => q.lvl <= lvl);
+  const review = shuffle(pool.filter((q) => st[q.id] && !st[q.id].lastOk)).sort((a, b) => st[b.id].last - st[a.id].last);
+  const fresh = spread(pool.filter((q) => !st[q.id]));
+  const known = shuffle(pool.filter((q) => st[q.id] && st[q.id].lastOk)).sort((a, b) => st[a.id].last - st[b.id].last);
+  const queue = [...review.slice(0, REVIEW_MAX), ...fresh, ...known, ...review.slice(REVIEW_MAX)];
+  const order = [...tiles].sort((a, b) => a.n - b.n);
+  const used = new Set();
+  const qs = {};
+  for (const cat of Object.keys(FR_CATS)) {
+    const spots = order.filter((t) => t.cat === cat);
+    const chosen = queue.filter((q) => q.cat === cat).slice(0, spots.length);
+    shuffle(chosen).sort((a, b) => a.lvl - b.lvl);
+    chosen.forEach((q, i) => { qs['t' + spots[i].n] = q.id; used.add(q.id); });
+  }
+  // sorte epuisee a ce niveau : la dalle prend une question d'une autre sorte
+  const rest = queue.filter((q) => !used.has(q.id));
+  for (const t of order) if (!qs['t' + t.n] && rest.length) qs['t' + t.n] = rest.shift().id;
+  return qs;
+}
+
+/** « Otra pregunta » en mode francais : une question du niveau, absente du plateau (de la sorte `cat` si possible). */
+export function rerollFrances(g, onBoard, cat = '') {
   const lvl = (g && g.frlvl) || 1;
   const seen = new Set((g && g.qseen) || []);
-  const base = FR.filter((q) => q.lvl <= lvl && !onBoard.has(q.id));
+  const all = FR.filter((q) => q.lvl <= lvl && !onBoard.has(q.id));
+  const same = cat ? all.filter((q) => q.cat === cat) : [];
+  const base = same.length ? same : all;
   const unseen = base.filter((q) => !seen.has(q.id));
   const pool = unseen.length ? unseen : base;
   return pool.length ? pick(pool) : null;
 }
+
+// ------------------------------------------------------------------ dalles speciales du plateau « Petit à petit »
+// Ids stables : ajouter en fin de liste, ne jamais renumeroter. {o} = prenom de l'autre.
+
+/** « Défi » : un mini reto en francais. A = pour l'apprenante, J = pour le prof. */
+export const DEFIS = {
+  A: [
+    ['da01', 'Cuenta del 1 al 10 en francés, sin parar.'],
+    ['da02', 'Señala tres cosas que ves a tu alrededor y dilas en francés.'],
+    ['da03', 'Preséntate en francés: tu nombre, de dónde eres y dónde vives.'],
+    ['da04', 'Dile a {o} tres cumplidos en francés.'],
+    ['da05', 'Pide un café y un croissant en francés, como en una panadería de Bruselas.'],
+    ['da06', 'Di los siete días de la semana en francés.'],
+    ['da07', 'Di qué hora es ahora mismo… en francés.'],
+    ['da08', 'Que {o} te lea este trabalenguas y repítelo: «Un chasseur sachant chasser sait chasser sans son chien.»'],
+    ['da09', 'Di cinco colores en francés.'],
+    ['da10', 'Describe a {o} en francés con tres adjetivos.'],
+    ['da11', 'Di qué desayunaste hoy… en francés (o lo más que puedas).'],
+    ['da12', 'Saluda a {o} como en Bélgica: «Salut !» y un solo beso en la mejilla. Después despídete en francés.'],
+    ['da13', 'Nombra cinco partes del cuerpo en francés, tocándolas.'],
+    ['da14', 'Dile a {o} en francés qué quieres hacer este fin de semana.'],
+    ['da15', 'Cuenta de diez en diez hasta 100 en francés. Ojo: en Bélgica 70 es «septante» y 90 es «nonante».'],
+    ['da16', 'Di tres comidas que te gustan con «J’aime…» y una que no con «Je n’aime pas…».'],
+  ],
+  J: [
+    ['dj01', 'Enséñale a {o} este trabalenguas y que lo repita: «Les chaussettes de l’archiduchesse sont-elles sèches, archi-sèches ?»'],
+    ['dj02', 'Enséñale a {o} una expresión bien belga, por ejemplo «Non, peut-être !» (que quiere decir «¡Claro que sí!»), y que la use en una frase.'],
+    ['dj03', 'Dile a {o} una frase en francés, despacio. Tiene que traducirla al español.'],
+    ['dj04', 'Descríbele a {o} un objeto de la habitación en francés, sin nombrarlo. Tiene que adivinarlo.'],
+    ['dj05', 'Enséñale a {o} tu palabra favorita en francés y cuéntale por qué.'],
+    ['dj06', 'Cántale a {o} un pedacito de una canción en francés y explícale qué dice.'],
+    ['dj07', 'Hazle a {o} un dictado de tres palabras en francés. Las escribe y tú las corriges.'],
+    ['dj08', 'Dile a {o} tres números en francés, entre 1 y 100. Tiene que decirlos en español.'],
+    ['dj09', 'Enséñale a {o} a pedir una cerveza en Bruselas: «Une bière, s’il vous plaît !»… y brinden: «Santé !»'],
+    ['dj10', 'Dile a {o} un cumplido en francés que todavía no conozca, y explícaselo.'],
+    ['dj11', 'Explícale a {o} la diferencia entre «tu» y «vous», con un ejemplo de cada uno.'],
+    ['dj12', 'Haz la mímica de un verbo en francés (manger, dormir, danser…). {o} tiene que decirlo en francés.'],
+    ['dj13', 'Enséñale a {o} una palabra que solo se dice en Bélgica, por ejemplo «une drache» (un aguacero), y que la repita.'],
+    ['dj14', 'Cuéntale a {o} en francés qué hiciste hoy, en tres frases cortas. Tiene que entender al menos una.'],
+  ],
+};
+
+/** « Chanson » : que faire pendant l'ecoute. Format de MUSIC_TASKS ([id, texte]). */
+export const ECOUTES = {
+  A: [
+    ['ea01', 'Escuchen un minuto de la canción y di tres palabras en francés que hayas reconocido.'],
+    ['ea02', 'Escucha el estribillo y repite una frase con tu mejor acento francés.'],
+    ['ea03', 'Escucha un minuto y adivina de qué habla la canción. {o} te dice si te acercaste.'],
+    ['ea04', 'Escucha un minuto y pregúntale a {o} qué significa una palabra que no entendiste. Después úsala en una frase.'],
+    ['ea05', 'Canten juntos el estribillo en francés, aunque sea inventando la letra.'],
+    ['ea06', 'Escucha un minuto y dilo en francés: «C’est joyeux» si es alegre, «C’est triste» si es triste. Y explica por qué.'],
+  ],
+  J: [
+    ['ej01', 'Escuchen un minuto de la canción y tradúcele a {o} una frase del estribillo.'],
+    ['ej02', 'Escuchen un minuto y enséñale a {o} dos palabras de la canción. Tiene que repetirlas.'],
+    ['ej03', 'Cántale a {o} el estribillo y explícale de qué habla la canción.'],
+    ['ej04', 'Escuchen un minuto y cuéntale a {o} qué recuerdo te trae esta canción.'],
+    ['ej05', 'Párala donde quieras y pregúntale a {o} qué palabra acaba de oír.'],
+    ['ej06', 'Bailen juntos un minuto. Después enséñale a {o} cómo se dice «bailar» en francés.'],
+  ],
+};
+
+/** Chansons belges chantees en francais (ids de SONGS.be dans quiz.js). */
+export const CHANSONS_FR = ['mb01', 'mb02', 'mb03', 'mb04', 'mb05', 'mb06', 'mb08', 'mb11', 'mb12', 'mb16', 'mb18', 'mb19', 'mb22', 'mb23', 'mb24'];
+
+/** « Faux ami » : un mot qui ressemble a l'espagnol et veut dire autre chose (on recule de 2). */
+export const FAUX_AMIS = [
+  ['ff01', '«Constipé» no es «constipado»: es «estreñido». Resfriado se dice «enrhumé».'],
+  ['ff02', '«Embrasser» no tiene nada que ver con «embarazar»: es «besar». Embarazada se dice «enceinte».'],
+  ['ff03', '«Salir» no es «salir»: es «ensuciar». Salir se dice «sortir».'],
+  ['ff04', '«Entendre» no es «entender»: es «oír». Entender se dice «comprendre».'],
+  ['ff05', '«Le nombre» no es «el nombre»: es «el número». Tu nombre se dice «ton prénom».'],
+  ['ff06', '«Large» no es «largo»: es «ancho». Largo se dice «long».'],
+  ['ff07', '«Attendre» no es «atender»: es «esperar». Atender a alguien se dice «s’occuper de».'],
+  ['ff08', '«Subir» no es «subir»: es «sufrir» o «aguantar». Subir se dice «monter».'],
+  ['ff09', '«La carte» no es «la carta»: es «el mapa» o «el menú». Una carta se dice «une lettre».'],
+  ['ff10', '«Débile» no es «débil»: es «tonto». Débil se dice «faible».'],
+  ['ff11', '«Le gâteau» no es «el gato»: es «la torta». El gato se dice «le chat».'],
+  ['ff12', '«Quitter» no es «quitar»: es «dejar» o «irse de». Quitar se dice «enlever».'],
+  ['ff13', '«Discuter» no es «discutir»: es «conversar». Discutir, de pelear, se dice «se disputer».'],
+  ['ff14', '«Exprimer» no es «exprimir»: es «expresar». Exprimir una naranja se dice «presser».'],
+  ['ff15', '«Pourtant» no es «por tanto»: es «sin embargo». Por tanto se dice «donc».'],
+  ['ff16', '«Le sol» no es «el sol»: es «el suelo». El sol se dice «le soleil».'],
+  ['ff17', '«L’équipage» no es «el equipaje»: es «la tripulación». El equipaje se dice «les bagages».'],
+  ['ff18', '«Rester» no es «restar»: es «quedarse». Restar se dice «soustraire».'],
+  ['ff19', '«Contester» no es «contestar»: es «protestar» o «poner en duda». Contestar se dice «répondre».'],
+  ['ff20', '«Le timbre» no es «el timbre»: es «la estampilla». El timbre de la puerta se dice «la sonnette».'],
+];
+
+const fresh1 = (list, used) => { const c = list.filter(([id]) => !used[id]); return pick(c.length ? c : list); };
+/** Tire un defi pour le joueur `k`, hors `used` ({id: 1}) si possible. */
+export const drawDefi = (k, used = {}) => fresh1(DEFIS[k] || DEFIS.A, used);
+/** Tire un faux ami, hors `used` si possible. */
+export const drawFauxAmi = (used = {}) => fresh1(FAUX_AMIS, used);

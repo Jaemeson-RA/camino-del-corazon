@@ -1,14 +1,15 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612082342';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082342';
-import { uid, rint, pick, plain } from './util.js?v=202612082342';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082342';
-import { boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612082342';
-import { LEARNS, drawQuiz, quizFields, drawReto, drawSong, quizStats } from './quiz.js?v=202612082342';
+import { BOARD } from './board-data.js?v=202612090035';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612090035';
+import { uid, rint, pick, plain } from './util.js?v=202612090035';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612090035';
+import { BOARDS, boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612090035';
+import { LEARNS, drawQuiz, quizFields, drawReto, drawSong, quizStats } from './quiz.js?v=202612090035';
+import { FRBY, drawClase, rerollFrances, drawDefi, drawFauxAmi, CHANSONS_FR, ECOUTES } from './frances.js?v=202612090035';
 
-export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612082342';
+export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612090035';
 export const LAST = BOARD.tiles.length - 1; // case META du plateau d'origine
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -52,11 +53,16 @@ export function norm(g0) {
 export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null, board = 'corazon', qzhist = null, nd = 1 } = {}) {
   const p = norm(prev) || {};
   const viaje = board === 'viaje';
+  const clase = board === 'clase';
   // questions des dalles : tirees une fois pour la partie (meme tirage sur les deux telephones)
   // mode « frances » : frlvl = niveau du cours, frhist = historique des reponses (questions ratees d'abord)
   // plateau « viaje » : pas de tirage, la question du quiz est choisie quand on tombe sur la dalle
-  const seen0 = !prev ? [] : p.board === 'viaje' ? arr(p.qseen) : markSeen(p);
-  const set = viaje ? { qs: {}, seen: seen0 } : drawSet(qmode, seen0, { lvl: frlvl, hist: frhist });
+  // plateau « clase » : une question de francais par dalle, de la sorte de la dalle
+  const seen0 = !prev ? [] : p.board === 'viaje' ? arr(p.qseen)
+    : p.board === 'clase' ? [...new Set([...arr(p.qseen), ...Object.values(p.qs || {})])].slice(-400) : markSeen(p);
+  const set = viaje ? { qs: {}, seen: seen0 }
+    : clase ? { qs: drawClase(BOARDS.clase.data.tiles.filter((t) => t.type === 'frq'), { lvl: frlvl, hist: frhist }), seen: seen0 }
+      : drawSet(qmode, seen0, { lvl: frlvl, hist: frhist });
   // quiz : on ecarte d'abord les questions deja reussies (historique permanent), les ratees reviennent
   let qzseen = arr(p.qzseen);
   if (qzhist) {
@@ -73,10 +79,11 @@ export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas',
     id: 'g' + uid(8), status: 'playing', endMode, turn: first, startedAt: Date.now(),
     pos: { A: 0, J: 0 }, score: { A: 0, J: 0 }, done: { A: false, J: false },
     log: [], usedVR: {}, usedDeck: {}, deck, newq: {}, n: 0,
-    qmode: viaje ? 'quiz' : qmode, qs: set.qs, qseen: set.seen,
+    qmode: viaje ? 'quiz' : clase ? 'frances' : qmode, qs: set.qs, qseen: set.seen,
     nd: Number(nd) === 2 ? 2 : 1,
     ...(viaje ? { board: 'viaje', qzseen } : {}),
-    ...(qmode === 'frances' && !viaje ? { frlvl: Number(frlvl) || 1 } : {}),
+    ...(clase ? { board: 'clase' } : {}),
+    ...(clase || (qmode === 'frances' && !viaje) ? { frlvl: Number(frlvl) || 1 } : {}),
   };
 }
 
@@ -88,6 +95,7 @@ function cardFor(g, me) {
   const t = B.data.tiles[n];
   const c = { id: 'c' + uid(8), n, by: me, type: t.type, at: Date.now() };
   if (B.id === 'viaje') return p >= lastOf(g) ? { ...c, type: 'meta', phase: 'meta', label: t.label } : viajeCard(g, t, c, me);
+  if (B.id === 'clase') return p >= lastOf(g) ? { ...c, type: 'meta', phase: 'meta', label: t.label } : claseCard(g, t, c, me);
   const tq = tileQ(g, n);
   // classe de francais : la reponse attendue (fa) et l'astuce voyagent avec la carte
   if (tq && tq.fr && ['adivina', 'sincero', 'foto'].includes(t.type)) {
@@ -132,6 +140,42 @@ function viajeCard(g, t, c, me) {
   }
 }
 
+/** Plateau « Petit à petit » : la classe de francais (Alejandra apprend, Jaemeson enseigne). */
+function claseCard(g, t, c, me) {
+  switch (t.type) {
+    case 'frq': {
+      let q = FRBY[g.qs['t' + c.n]];
+      if (!q) { // tirage incomplet (niveau trop court) : une question prise au vol
+        q = rerollFrances(g, new Set(Object.values(g.qs)), t.cat);
+        if (!q) return null;
+        g.qs['t' + c.n] = q.id;
+      }
+      return { ...c, type: 'frances', phase: 'answer', q: q.q, fa: q.a, tip: q.tip || '', label: q.label, qid: q.id, cat: t.cat };
+    }
+    // « Défi » : un mini reto en francais, different pour l'apprenante et pour le prof
+    case 'reto': {
+      const [id, text] = drawDefi(me, g.usedVR);
+      g.usedVR[id] = true;
+      return { ...c, type: 'vr', vr: 'reto', phase: 'answer', q: fill(text, me), label: t.label };
+    }
+    // « Chanson » : une chanson belge en francais + une consigne d'ecoute, jugee comme un reto
+    case 'musica': {
+      const s = drawSong('be', g.usedVR, { only: CHANSONS_FR, tasks: ECOUTES[me] });
+      g.usedVR[s.id] = true;
+      g.usedVR[s.tid] = true;
+      return { ...c, type: 'vr', vr: 'reto', phase: 'answer', q: fill(s.task, me), label: t.label, mus: s.mus, fact: s.fact, country: 'be' };
+    }
+    case 'libre': return { ...c, phase: 'ask', label: t.label };
+    // « Faux ami » : le mot piege s'affiche, puis on recule de 2
+    case 'back2': {
+      const [id, note] = drawFauxAmi(g.usedVR);
+      g.usedVR[id] = true;
+      return { ...c, phase: 'back2', label: t.label, note };
+    }
+    default: return null;
+  }
+}
+
 /** Trajets croises : quand les deux pions se retrouvent sur la meme dalle, +1 chacun. */
 function meet(g, me) {
   if (!boardOf(g).mirror) return;
@@ -164,7 +208,8 @@ export function reroll(g0, me) {
     c.rerolled = (c.rerolled || 0) + 1;
     return bump(g);
   }
-  const q = rerollQ(g, c.n);
+  const B = boardOf(g);
+  const q = B.id === 'clase' ? rerollFrances(g, new Set(Object.values(g.qs)), (B.data.tiles[c.n] || {}).cat) : rerollQ(g, c.n);
   if (!q) return null;
   g.qs['t' + c.n] = q.id;
   g.rr[me] += 1;
