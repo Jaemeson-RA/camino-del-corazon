@@ -2,8 +2,8 @@
 // Banque tiree du cours « Petit à petit » (memes lecons, meme vocabulaire),
 // rangee par lecon. L'etiquette de la lecon s'ecrit sur la dalle.
 // Les consignes sont en espagnol et s'adressent toujours a Alejandra.
-import { PLAYERS, other } from './content.js?v=202612071237';
-import { pick } from './util.js?v=202612071237';
+import { PLAYERS, other } from './content.js?v=202612082231';
+import { pick } from './util.js?v=202612082231';
 
 /** Qui apprend (l'autre enseigne). */
 export const FR_LEARNER = 'A';

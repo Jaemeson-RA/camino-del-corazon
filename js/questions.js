@@ -3,9 +3,9 @@
 // famille, sans reprendre celles des parties precedentes tant qu'il en reste.
 // {o} = prenom de l'autre, {x} = terminaison de celui qui repond, {ox} = de l'autre.
 // L'etiquette (2e texte) s'ecrit sur la dalle : pas de {..} dedans.
-import { BOARD } from './board-data.js?v=202612071237';
-import { pick } from './util.js?v=202612071237';
-import { FR, drawFrances, rerollFrances } from './frances.js?v=202612071237';
+import { BOARD } from './board-data.js?v=202612082231';
+import { pick } from './util.js?v=202612082231';
+import { FR, drawFrances, rerollFrances } from './frances.js?v=202612082231';
 
 export const MOODS = {
   tierno: { icon: '💗', name: 'Tierno' },

@@ -1,14 +1,16 @@
 // Faces des dalles dont la question a change : la dalle vierge
 // (assets/tiles/blank_NN.webp) + la nouvelle etiquette ecrite comme sur Canva
 // (Quicksand 700, couleur du texte d'origine, centre, taille ajustee).
-import { TILE_TEXT } from './tile-text.js?v=202612071237';
-import { QTILES, tileQ, isVariant } from './questions.js?v=202612071237';
+import { TILE_TEXT } from './tile-text.js?v=202612082231';
+import { QTILES, tileQ, isVariant } from './questions.js?v=202612082231';
+import { boardOf } from './boards.js?v=202612082231';
 
 const pad = (n) => String(n).padStart(2, '0');
 const SC = 2; // rendu en 2x : la carte agrandie reste nette
 const MAX_FS = 46; // taille du texte Canva (75 sur 4800 px) ramenee aux 3000 px du plateau
 const cache = new Map();
 let current = {};
+let base = 'assets'; // dossier des images du plateau de la partie
 let fontP = null;
 
 const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -86,6 +88,9 @@ function render(n, label) {
 /** Prepare les faces de la partie. Renvoie { n: url } pour les dalles changees. */
 export async function prepareFaces(g) {
   const next = {};
+  const B = boardOf(g);
+  base = B.base;
+  if (B.id !== 'corazon') { current = next; return next; } // les autres plateaux n'ont pas de dalles reecrites
   await Promise.all(QTILES.filter((n) => isVariant(g, n)).map(async (n) => {
     const url = await render(n, tileQ(g, n).label);
     if (url) next[n] = url;
@@ -95,7 +100,7 @@ export async function prepareFaces(g) {
 }
 
 /** Image de la face d'une dalle pour la partie en cours. */
-export const faceUrl = (n) => current[n] || `assets/tiles/face_${pad(n)}.webp`;
+export const faceUrl = (n) => current[n] || `${base}/tiles/face_${pad(n)}.webp`;
 
 /** Signature du tirage (pour savoir s'il faut redessiner les dalles). */
-export const setSig = (g) => JSON.stringify((g && g.qs) || {});
+export const setSig = (g) => boardOf(g).id + JSON.stringify((g && g.qs) || {});

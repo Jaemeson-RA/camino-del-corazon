@@ -1,27 +1,30 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202612071237';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612071237';
-import { PLAYERS, other, TYPE_BADGE, RULES, MINIJUEGOS } from './content.js?v=202612071237';
-import * as R from './rules.js?v=202612071237';
-import * as net from './net.js?v=202612071237';
-import * as sfx from './sfx.js?v=202612071237';
+import { BOARD } from './board-data.js?v=202612082231';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612082231';
+import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, MINIJUEGOS } from './content.js?v=202612082231';
+import * as R from './rules.js?v=202612082231';
+import * as net from './net.js?v=202612082231';
+import * as sfx from './sfx.js?v=202612082231';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
-  heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces,
-} from './board.js?v=202612071237';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612071237';
-import { QMODES, QBY, MOODS } from './questions.js?v=202612071237';
-import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612071237';
-import { mountDice, rollTo, setDice } from './dice.js?v=202612071237';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202612071237';
+  heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces, useBoard,
+} from './board.js?v=202612082231';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612082231';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612082231';
+import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612082231';
+import { BOARDS } from './boards.js?v=202612082231';
+import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612082231';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612082231';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612082231';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
   rendered: null, card: null, pending: null, running: false, lobbyForced: false,
   seenMg: {}, typingAt: 0, endShownFor: '', qsig: null,
   frHist: null, frSent: {}, frFilter: 'all',
+  qzHist: null, qzSent: {}, qzTab: '',
 };
-const tileLabel = (x) => (x && x.label) || BOARD.tiles[x.n].label;
+const tileLabel = (x) => (x && x.label) || (BOARD.tiles[x.n] || {}).label || '';
 const pad = (n) => String(n).padStart(2, '0');
 const NAME = (k) => PLAYERS[k].name;
 // mode « Clase de frances » : examen ecrit si l'apprenante tombe, classe orale si c'est le prof
@@ -29,6 +32,13 @@ const FR_IDK = '🤷 No lo sé';
 const isFr = (c) => !!c && c.type === 'frances';
 const frExam = (c) => c.by === FR_LEARNER;
 let frLobby = null;
+// plateau « De Bruselas a Caracas » : quiz de culture, chacun voyage vers le pays de l'autre
+const isQz = (c) => !!c && c.type === 'quiz';
+const isViaje = (g) => !!g && R.boardOf(g).id === 'viaje';
+const oneDie = (g) => !!g && R.boardOf(g).dice === 1;
+/** Pays que le joueur decouvre (celui de l'autre) : c'est aussi sa destination. */
+const landOf = (k) => COUNTRIES[LEARNS[k]];
+let qzLobby = null;
 let dice;
 
 // ------------------------------------------------------------------ stockage
@@ -78,6 +88,12 @@ function start() {
     if (document.getElementById('scr-frhist')?.classList.contains('on')) showFrances(true);
     if (frLobby) frLobby();
   });
+  net.watchQuiz((v) => {
+    S.qzHist = v;
+    if (S.game) syncQuiz(S.game);
+    if (document.getElementById('scr-qzhist')?.classList.contains('on')) showQuizHist(true);
+    if (qzLobby) qzLobby();
+  });
   if (S.me) net.presence(S.me);
   setInterval(tickTyping, 1000);
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
@@ -116,11 +132,11 @@ function mountUI() {
     h('div', { class: 'score', text: '0' }),
     h('i', { class: 'dot', title: 'en línea' }));
   const panel = h('aside', { class: 'panel', id: 'panel' },
-    h('div', { class: 'brand' }, h('span', { class: 'brand-heart', text: '♥' }), h('span', { text: 'Camino del Corazón' })),
+    h('div', { class: 'brand' }, h('span', { class: 'brand-heart', text: '♥' }), h('span', { id: 'brandName', text: 'Camino del Corazón' })),
     h('div', { class: 'players' }, chip('A'), chip('J')),
     h('div', { class: 'turn', id: 'turn', text: '' }),
     h('div', { class: 'tray', id: 'tray' }),
-    h('button', { class: 'btn roll', id: 'roll', disabled: true, onclick: doRoll }, h('span', { text: '🎲' }), h('span', { text: 'Lanzar los dados' })),
+    h('button', { class: 'btn roll', id: 'roll', disabled: true, onclick: doRoll }, h('span', { text: '🎲' }), h('span', { id: 'rollTxt', text: 'Lanzar los dados' })),
     h('div', { class: 'last', id: 'last' }),
     h('div', { class: 'tools' },
       h('button', { class: 'tool', id: 'tFull', title: 'Pantalla completa', onclick: () => goFullscreen(), text: '⛶', hidden: true }),
@@ -138,6 +154,8 @@ function mountUI() {
   mountPanelSwipe(panel);
   mountBoard(boardHost);
   dice = mountDice($('#tray'));
+  // meme plateau qu'a la derniere visite, en attendant l'etat de la salle
+  if (load('lastBoard') === 'viaje') applyBoard({ board: 'viaje' });
   // couche des cartes
   document.body.append(
     h('div', { class: 'card-layer', id: 'cardLayer' },
@@ -198,7 +216,7 @@ function renderHUD() {
   for (const k of ['A', 'J']) {
     const c = $(`#chip-${k}`);
     c.querySelector('.score').textContent = g ? g.score[k] : 0;
-    c.querySelector('.where').textContent = !g ? '' : g.done[k] ? '💘 en el corazón' : g.pos[k] === 0 ? 'en el inicio' : `casilla ${g.pos[k]}/${R.LAST}`;
+    c.querySelector('.where').textContent = !g ? '' : whereLine(g, k);
     c.classList.toggle('is-turn', !!g && g.status === 'playing' && g.turn === k && !g.done[k]);
     c.classList.toggle('me', S.me === k);
     c.classList.toggle('online', !!(S.presence[k] && S.presence[k].on));
@@ -210,7 +228,7 @@ function renderHUD() {
   if (!g) txt = 'Preparen una nueva partida';
   else if (g.status === 'ended') txt = '¡Partida terminada!';
   else if (g.card) txt = phaseLine(g);
-  else if (g.turn === S.me) txt = '¡Tu turno! Lanza los dados';
+  else if (g.turn === S.me) txt = oneDie(g) ? '¡Tu turno! Lanza el dado' : '¡Tu turno! Lanza los dados';
   else txt = `Turno de ${NAME(g.turn)}`;
   t.textContent = txt;
   t.classList.toggle('mine', can);
@@ -229,6 +247,13 @@ function renderHUD() {
   }
 }
 
+function whereLine(g, k) {
+  const v = isViaje(g);
+  if (g.done[k]) return v ? `🏁 en ${landOf(k).city}` : '💘 en el corazón';
+  if (g.pos[k] === 0) return v ? `en ${landOf(other(k)).city}` : 'en el inicio';
+  return `casilla ${g.pos[k]}/${R.lastOf(g)}`;
+}
+
 function mgLine(l) {
   const info = MINIJUEGOS[l.mg];
   const w = l.mgres === 'L' ? NAME(l.by) : l.mgres === 'O' ? NAME(other(l.by)) : '';
@@ -239,14 +264,14 @@ function phaseLine(g) {
   const c = g.card;
   const L = NAME(c.by), O = NAME(other(c.by));
   switch (c.phase) {
-    case 'answer': return isFr(c) ? (frExam(c) ? `${L} responde su examen de francés…` : `${L} da la clase de francés…`) : `${L} responde…`;
+    case 'answer': return isFr(c) ? (frExam(c) ? `${L} responde su examen de francés…` : `${L} da la clase de francés…`) : isQz(c) ? `${L} piensa su respuesta…` : `${L} responde…`;
     case 'ask': return `${O} escribe una pregunta…`;
     case 'vr': return `${L} elige verdad o reto…`;
     case 'judge': return isFr(c) ? (frExam(c) ? `${O} corrige el examen…` : `${O} decide si fue buen profe…`) : `${O} decide si vale…`;
     case 'rescue': return `${O} decide si propone un minijuego…`;
     case 'mg': return '¡Minijuego!';
     case 'back2': return `${L} retrocede 2 casillas`;
-    case 'meta': return `¡${L} llegó al corazón!`;
+    case 'meta': return isViaje(g) ? `¡${L} llegó a ${landOf(c.by).city}!` : `¡${L} llegó al corazón!`;
     default: return 'Resultado';
   }
 }
@@ -298,13 +323,32 @@ async function syncTiles(g) {
   try { setTileFaces(await prepareFaces(g)); } catch (e) { console.warn('dalles', e); }
 }
 
+/** Le plateau de la partie : image, dalles, nombre de des et intitules du panneau. */
+function applyBoard(g) {
+  const B = R.boardOf(g);
+  const changed = useBoard(B.id);
+  const txt = B.dice === 1 ? 'Lanzar el dado' : 'Lanzar los dados';
+  document.body.dataset.board = B.id;
+  $('#tray').classList.toggle('one', B.dice === 1);
+  $('#rollTxt').textContent = txt;
+  $('#brandName').textContent = B.name;
+  const mini = $('#miniRoll');
+  if (mini) { mini.title = txt; mini.setAttribute('aria-label', txt); }
+  if (!changed) return;
+  store('lastBoard', B.id);
+  S.qsig = null;
+  if (B.id !== 'corazon') B.data.tiles.forEach((t) => { const i = new Image(); i.src = `${B.base}/tiles/face_${pad(t.n)}.webp`; });
+}
+
 async function transition(prev, g) {
   // premier affichage, nouvelle partie ou sauvegarde restauree : pas d'animation
   if (!prev || prev.id !== g.id || (prev.rk || '') !== (g.rk || '')) {
     if (S.card) await closeCard(true);
+    applyBoard(g);
     await syncTiles(g);
     placePawns(g.pos, g.turn);
-    if (g.dice) { setDice(dice, g.dice.d1, g.dice.d2); $('#tray').dataset.sum = `= ${g.dice.d1 + g.dice.d2}`; } else delete $('#tray').dataset.sum;
+    if (g.dice) setDice(dice, g.dice.d1, g.dice.d2);
+    if (g.dice && g.dice.d2) $('#tray').dataset.sum = `= ${g.dice.d1 + g.dice.d2}`; else delete $('#tray').dataset.sum;
     S.rendered = g;
     renderHUD();
     if (g.card) { await openCard(g, true); renderCard(g); }
@@ -319,9 +363,13 @@ async function transition(prev, g) {
     S.rendered = { ...prev, dice: g.dice };
     renderHUD();
     delete $('#tray').dataset.sum;
-    await rollTo(dice, g.dice.d1, g.dice.d2);
-    $('#tray').dataset.sum = `= ${g.dice.d1 + g.dice.d2}`;
-    toast(`${g.dice.by === S.me ? 'Sacaste' : `${NAME(g.dice.by)} sacó`} ${g.dice.d1} + ${g.dice.d2} = ${g.dice.d1 + g.dice.d2}`, 1600);
+    const who = g.dice.by === S.me ? 'Sacaste' : `${NAME(g.dice.by)} sacó`;
+    // un seul de sur le plateau de voyage : le second (cache) tourne dans le vide
+    await rollTo(dice, g.dice.d1, g.dice.d2 || rint(1, 6));
+    if (g.dice.d2) {
+      $('#tray').dataset.sum = `= ${g.dice.d1 + g.dice.d2}`;
+      toast(`${who} ${g.dice.d1} + ${g.dice.d2} = ${g.dice.d1 + g.dice.d2}`, 1600);
+    } else toast(`${who} un ${g.dice.d1}`, 1600);
     await sleep(250);
   }
   // 3. deplacement du pion
@@ -330,7 +378,7 @@ async function transition(prev, g) {
     const small = isSmall();
     if (small) { followPawn(k, true); await sleep(380); }
     await movePawn(k, g.move.from, g.move.to, g.pos);
-    if (g.move.to === R.LAST) heartBeatBig();
+    if (g.move.to === R.lastOf(g)) heartBeatBig();
     if (small) { followPawn(k, false); setZoom(1); await sleep(420); }
   }
   placePawns(g.pos, g.turn);
@@ -338,6 +386,12 @@ async function transition(prev, g) {
   for (const k of ['A', 'J']) {
     const d = g.score[k] - prev.score[k];
     if (d > 0) { pawnBurst(k, `+${d}`); bumpChip(k); }
+  }
+  // trajets croises : les deux pions sur la meme dalle
+  if (g.meet && (!prev.meet || prev.meet.id !== g.meet.id)) {
+    toast('🤝 ¡Se cruzaron en el camino! +1 para cada uno', 2600);
+    sfx.play('good');
+    await sleep(900);
   }
   S.rendered = g;
   renderHUD();
@@ -375,7 +429,7 @@ function turnBanner(k) {
   const el = h('div', { class: `turn-banner tb-${k}` },
     h('span', { class: `tok tok-${k}`, text: k }),
     h('span', { class: 'tb-txt' }, h('b', { text: mine ? '¡Tu turno!' : `Turno de ${NAME(k)}` }),
-      h('small', { text: mine ? 'Lanza los dados 🎲' : 'Mira cómo juega 👀' })));
+      h('small', { text: mine ? (oneDie(S.game) ? 'Lanza el dado 🎲' : 'Lanza los dados 🎲') : 'Mira cómo juega 👀' })));
   $('#fxTop').append(el);
   setTimeout(() => el.remove(), 2300);
 }
@@ -383,6 +437,7 @@ function turnBanner(k) {
 function afterState(prev, g) {
   autoSave(prev, g);
   syncFrances(g);
+  syncQuiz(g);
   // c'est mon tour
   if (prev && g.status === 'playing' && !g.card && prev.card && g.turn !== prev.turn && !g.done[g.turn]) turnBanner(g.turn);
   if (g.status === 'playing' && !g.card && g.turn === S.me && (!prev || prev.turn !== S.me || prev.card)) {
@@ -422,17 +477,17 @@ function placeCardFinal() {
   c.flyer.classList.toggle('kb', z.kb);
 }
 
-function sourceRect(n) {
-  if (n === R.LAST) {
+function sourceRect(card) {
+  if (card.heart) {
     const s = BOARD.stickers.heart;
     const r = $('.board').getBoundingClientRect();
     return { left: r.left + (s[0] / 100) * r.width, top: r.top + (s[1] / 100) * r.height, width: (s[2] / 100) * r.width, height: (s[3] / 100) * r.height };
   }
-  return tileRect(n);
+  return tileRect(card.n);
 }
 
-function flyTransforms(n, z) {
-  const r = sourceRect(n);
+function flyTransforms(card, z) {
+  const r = sourceRect(card);
   const sx = r.width / z.w, sy = r.height / z.h;
   const start = `translate(${r.left - z.x}px, ${r.top - z.y}px) scale(${sx}, ${sy})`;
   const lift = `translate(${r.left - z.x - r.width * 0.05}px, ${r.top - z.y - r.height * 0.16}px) scale(${sx * 1.1}, ${sy * 1.1})`;
@@ -444,23 +499,25 @@ const EASE = 'cubic-bezier(.5,.05,.2,1)';
 async function openCard(g, instant) {
   const c = g.card;
   const z = cardSize();
-  const isMeta = c.n === R.LAST;
+  const isMeta = c.type === 'meta';
+  // le coeur ne s'envole que sur le plateau d'origine ; ailleurs l'arrivee est une dalle comme les autres
+  const heart = isMeta && !R.boardOf(g).mirror;
   const back = h('div', { class: 'face back' }, h('div', { class: 'card', id: 'cardBody' }));
-  const front = h('div', { class: 'face front' }, h('img', { alt: '', src: isMeta ? 'assets/stickers/heart.webp' : faceUrl(c.n) }));
+  const front = h('div', { class: 'face front' }, h('img', { alt: '', src: heart ? 'assets/stickers/heart.webp' : faceUrl(c.n) }));
   const flip = h('div', { class: 'flip' }, front, back);
-  const flyer = h('div', { class: 'flyer' + (isMeta ? ' meta' : '') }, flip);
+  const flyer = h('div', { class: 'flyer' + (heart ? ' meta' : '') }, flip);
   Object.assign(flyer.style, { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' });
   $('#cardLayer').append(flyer);
-  S.card = { id: c.id, n: c.n, flyer, flip, body: back.firstChild, sig: '', phase: '' };
+  S.card = { id: c.id, n: c.n, heart, flyer, flip, body: back.firstChild, sig: '', phase: '' };
   S.peek = false;
   $('#cardLayer').classList.remove('peek');
   showHole(c.n, true);
-  if (isMeta) $('.stk-heart').classList.add('lifted-away');
+  if (heart) $('.stk-heart')?.classList.add('lifted-away');
   $('#backdrop').classList.add('on');
   document.body.classList.add('card-open');
   checkOrientation();
   if (instant) { flip.style.transform = 'rotateY(180deg)'; return; }
-  const { start, lift } = flyTransforms(c.n, z);
+  const { start, lift } = flyTransforms(S.card, z);
   sfx.play('flip');
   sfx.buzz(15);
   const a1 = flyer.animate([
@@ -487,7 +544,7 @@ async function closeCard(instant) {
   checkOrientation();
   if (!instant) {
     const z = { x: parseFloat(c.flyer.style.left), y: parseFloat(c.flyer.style.top), w: parseFloat(c.flyer.style.width), h: parseFloat(c.flyer.style.height) };
-    const { start, lift } = flyTransforms(c.n, z);
+    const { start, lift } = flyTransforms(c, z);
     sfx.play('close');
     const a1 = c.flyer.animate([
       { transform: 'none' }, { transform: lift, offset: 0.78 }, { transform: start },
@@ -499,7 +556,7 @@ async function closeCard(instant) {
   }
   c.flyer.remove();
   showHole(c.n, false);
-  if (c.n === R.LAST) $('.stk-heart').classList.remove('lifted-away');
+  if (c.heart) $('.stk-heart')?.classList.remove('lifted-away');
   else if (!instant) settleTile(c.n);
 }
 
@@ -539,7 +596,8 @@ async function renderCard(g) {
   }
   clear(oc.body);
   const mq = g.card.qid && QBY[g.card.qid];
-  oc.body.className = 'card' + (mq && g.card.phase !== 'mg' ? ' m-' + mq.mood : '');
+  oc.body.className = 'card' + (mq && g.card.phase !== 'mg' ? ' m-' + mq.mood : '')
+    + (isQz(g.card) && g.card.phase !== 'mg' ? ' qz qz-' + g.card.country : '');
   oc.body.append(...cardView(g));
   oc.body.scrollTop = 0;
   if (g.card.phase === 'result' && prevPhase !== 'result') celebrate(g);
@@ -568,7 +626,9 @@ function mgCtx() {
 
 function cardHead(g) {
   const c = g.card;
-  const t = BOARD.tiles[c.n];
+  const t = R.boardOf(g).data.tiles[c.n] || {};
+  const qz = isQz(c) && c.phase !== 'mg';
+  const land = qz ? COUNTRIES[c.country] : null;
   const badge = c.type === 'vr' && c.vr ? { text: c.vr === 'verdad' ? 'Verdad' : 'Reto', cls: 'b-vr' } : TYPE_BADGE[c.type] || { text: '', cls: '' };
   // l'intitule de la case n'est repete en titre que s'il differe de la question
   const sameAsQ = ['sincero', 'foto', 'back2'].includes(c.type) && c.phase !== 'mg';
@@ -577,8 +637,12 @@ function cardHead(g) {
   return h('div', { class: 'card-head' },
     h('div', { class: 'badges' },
       h('span', { class: `badge ${badge.cls}`, text: badge.text }),
+      land ? h('span', { class: 'mood' }, h('img', { class: 'qz-flag', alt: '', src: land.flag }), land.name) : null,
       mood && c.type !== 'foto' ? h('span', { class: 'mood', text: `${mood.icon} ${mood.name}` }) : null),
-    sameAsQ ? null : h('div', { class: 'card-tile', text: c.type === 'meta' ? 'META' : c.label || t.label }),
+    sameAsQ ? null : h('div', {
+      class: 'card-tile',
+      text: c.type === 'meta' ? (isViaje(g) ? t.label : 'META') : qz ? `${(CATS[c.cat] || {}).icon || '🌍'} ${c.label}` : c.label || t.label,
+    }),
     h('span', { class: `who tok tok-${c.by}`, text: c.by, title: NAME(c.by) }));
 }
 
@@ -639,10 +703,33 @@ function frAnswer(g, reveal) {
     frKey(c)];
 }
 
+/** Quiz : la bonne reponse et l'anecdote, pour celui qui connait son pays (l'autre ne les voit pas encore). */
+function qzKey(c) {
+  return h('div', { class: 'fr-key qz-key' },
+    h('small', { text: 'Respuesta correcta' }),
+    h('p', { text: c.opts[c.ci] || '…' }),
+    c.fact ? h('span', { class: 'fr-tip', text: `💡 ${c.fact}` }) : null);
+}
+
+/** Quiz, une fois la reponse donnee : le choix rate (s'il y en a un), la bonne reponse et l'anecdote. */
+function qzReveal(c) {
+  const row = (cls, mark, text) => h('div', { class: `qz-opt ${cls}` }, h('i', { text: mark }), h('span', { text }));
+  return h('div', { class: 'qz-reveal' },
+    c.pick != null && c.pick !== c.ci ? row('bad', '✗', c.opts[c.pick] || '') : null,
+    row('good', '✓', c.opts[c.ci] || ''),
+    c.fact ? h('p', { class: 'qz-fact', text: `💡 ${c.fact}` }) : null);
+}
+
 function questionBlock(g) {
   const c = g.card;
   const isL = S.me === c.by;
   const L = NAME(c.by), O = NAME(other(c.by));
+  if (c.type === 'quiz') {
+    const land = (COUNTRIES[c.country] || {}).name || '';
+    return h('div', { class: 'card-q' },
+      h('small', { text: isL ? `¿Cuánto sabes de ${land}?` : `${L} responde sobre tu país:` }),
+      h('p', { class: 'q', text: c.q }));
+  }
   if (c.type === 'frances') {
     const ale = PLAYERS[FR_LEARNER].short, profe = PLAYERS[other(FR_LEARNER)].short;
     const small = frExam(c)
@@ -693,7 +780,7 @@ function cardView(g) {
       main.append(h('div', { class: 'big-emoji', text: '❓' }));
       if (!isL) {
         const ta = textBox(`Tu pregunta para ${L}…`, typingPing);
-        main.append(h('p', { class: 'lead', text: `Pregúntale lo que quieras a ${L}:` }), ta);
+        main.append(h('p', { class: 'lead', text: isViaje(g) ? `Hazle a ${L} una pregunta sobre ${landOf(c.by).name}… ¡o sobre ti!` : `Pregúntale lo que quieras a ${L}:` }), ta);
         foot.append(actBtn('Preguntar 💬', (x) => R.ask(x, me, ta.value)));
       } else main.append(waitLine(`${O} está escribiendo una pregunta para ti…`), typing);
       break;
@@ -706,7 +793,28 @@ function cardView(g) {
           onclick: (e) => { e.currentTarget.disabled = true; sfx.play('tick'); net.act((x) => R.reroll(x, me)); },
         }, h('span', { class: 'rr-i', text: '🔄' }), h('span', { text: 'Otra pregunta' }), h('small', { text: '1 por partida' })));
       }
-      if (c.type === 'frances') {
+      if (c.type === 'quiz') {
+        if (isL) {
+          const box = h('div', { class: 'qz-opts' });
+          c.opts.forEach((o, i) => {
+            const b = h('button', { class: 'qz-opt' }, h('i', { text: 'ABC'[i] }), h('span', { text: o }));
+            b.addEventListener('click', async () => {
+              sfx.unlock();
+              $$('.qz-opt', box).forEach((x) => { x.disabled = true; });
+              b.classList.add('picked');
+              const ok = await net.act((x) => R.answer(x, me, { pick: i }));
+              if (!ok) { b.classList.remove('picked'); $$('.qz-opt', box).forEach((x) => { x.disabled = false; }); }
+            });
+            box.append(b);
+          });
+          main.append(box);
+          // les trois options d'abord, « otra pregunta » ensuite
+          const rr = main.querySelector('.reroll');
+          if (rr) main.append(rr);
+        } else {
+          main.append(qzKey(c), h('p', { class: 'note', text: 'Solo tú ves la respuesta 🤫 ¡No le soples!' }), waitLine(`${L} está eligiendo…`));
+        }
+      } else if (c.type === 'frances') {
         if (frExam(c) && isL) {
           const ta = textBox('Tu respuesta…', typingPing);
           ta.rows = 2;
@@ -777,8 +885,9 @@ function cardView(g) {
       break;
 
     case 'rescue':
-      main.append(questionBlock(g), ...(isFr(c) ? frAnswer(g, true) : [answerBubble(g)]),
-        h('div', { class: 'verdict ko', text: isFr(c) ? (frExam(c) ? '✗ No es correcto' : '✗ Sin punto para el profe') : c.type === 'adivina' ? '✗ No acertó' : '✗ No vale' }));
+      // quiz : le choix barre et la bonne reponse tiennent lieu de verdict
+      main.append(questionBlock(g), ...(isQz(c) ? [qzReveal(c)] : [...(isFr(c) ? frAnswer(g, true) : [answerBubble(g)]),
+        h('div', { class: 'verdict ko', text: isFr(c) ? (frExam(c) ? '✗ No es correcto' : '✗ Sin punto para el profe') : c.type === 'adivina' ? '✗ No acertó' : '✗ No vale' })]));
       if (!isL) {
         main.append(h('p', { class: 'lead', text: `¿Le das a ${L} una oportunidad de recuperar el punto?` }),
           h('p', { class: 'note', text: `Minijuego al azar: si ${L} gana, recupera el punto. Si pierde, tú ganas 3 puntos.` }));
@@ -795,7 +904,7 @@ function cardView(g) {
     }
 
     case 'back2':
-      main.append(h('div', { class: 'big-emoji wobble', text: '😜' }), h('p', { class: 'lead', text: '¡Retrocede 2 casillas!' }),
+      main.append(h('div', { class: 'big-emoji wobble', text: isViaje(g) ? '⛈️' : '😜' }), h('p', { class: 'lead', text: isViaje(g) ? '¡Tormenta! 2 casillas hacia atrás' : '¡Retrocede 2 casillas!' }),
         h('p', { class: 'note', text: isL ? 'Y responde la casilla donde caigas.' : `${L} retrocede y responde la casilla donde caiga.` }));
       if (isL) foot.append(actBtn('⬅️ Retroceder', (x) => R.back2(x, me)));
       else main.append(waitLine(`Esperando a ${L}…`));
@@ -803,9 +912,15 @@ function cardView(g) {
 
     case 'meta': {
       const ends = g.endMode === 'first' || g.done[other(c.by)];
-      main.append(h('div', { class: 'big-emoji beat', text: '💘' }),
-        h('p', { class: 'lead', text: `¡${L} llegó al corazón!` }),
-        h('p', { class: 'note', text: ends ? 'Es el final del camino… ¡veamos los puntos!' : `${O} sigue jugando hasta llegar también.` }));
+      if (isViaje(g)) {
+        main.append(h('div', { class: 'big-emoji beat', text: '🛬' }),
+          h('p', { class: 'lead', text: `¡${L} llegó a ${landOf(c.by).city}!` }),
+          h('p', { class: 'note', text: ends ? 'Fin del viaje… ¡veamos los puntos!' : `${O} sigue viajando hasta llegar también.` }));
+      } else {
+        main.append(h('div', { class: 'big-emoji beat', text: '💘' }),
+          h('p', { class: 'lead', text: `¡${L} llegó al corazón!` }),
+          h('p', { class: 'note', text: ends ? 'Es el final del camino… ¡veamos los puntos!' : `${O} sigue jugando hasta llegar también.` }));
+      }
       foot.append(actBtn('Continuar ➜', (x) => R.cont(x, me)));
       break;
     }
@@ -814,9 +929,10 @@ function cardView(g) {
       const p = c.pts || {};
       const win = Object.entries(p).find(([, v]) => v > 0);
       if (isFr(c)) main.append(questionBlock(g), ...frAnswer(g, true));
+      else if (isQz(c)) main.append(questionBlock(g), qzReveal(c));
       else if (c.answer || c.photo || c.vr) main.append(questionBlock(g), answerBubble(g));
       if (g.mg) main.append(h('div', { class: 'verdict mg', text: mgSummary(g.mg) }));
-      else main.append(h('div', { class: `verdict ${c.ok ? 'ok' : 'ko'}`, text: c.ok ? (isFr(c) ? (frExam(c) ? '✓ ¡Correcto!' : '✓ ¡Buena clase!') : c.type === 'adivina' ? '✓ ¡Acertó!' : '✓ ¡Vale!') : '✗ Sin punto' }));
+      else main.append(h('div', { class: `verdict ${c.ok ? 'ok' : 'ko'}`, text: c.ok ? (isFr(c) ? (frExam(c) ? '✓ ¡Correcto!' : '✓ ¡Buena clase!') : c.type === 'adivina' || isQz(c) ? '✓ ¡Acertó!' : '✓ ¡Vale!') : '✗ Sin punto' }));
       main.append(h('div', { class: 'points ' + (win ? 'pos' : 'zero') },
         win ? h('span', { text: `+${win[1]} punto${win[1] > 1 ? 's' : ''} para ${NAME(win[0])}` }) : h('span', { text: 'Sin puntos esta vez' }),
         win ? h('span', { class: `tok tok-${win[0]}`, text: win[0] }) : null));
@@ -955,6 +1071,8 @@ function showLobby() {
   let qmode = load('qmode') || 'nuevas';
   if (!QMODES.some((m) => m.id === qmode)) qmode = 'nuevas';
   let frlvl = Math.min(FR_MAX, Math.max(1, Number(load('frlvl')) || 1));
+  let board = g ? R.boardId(g) : (load('board') || 'corazon');
+  if (!BOARDS[board]) board = 'corazon';
   const qhint = h('p', { class: 'note qhint' });
   const qgrid = h('div', { class: 'qmodes' });
   // mode francais : niveau du cours (cumulatif) et rappel de l'historique
@@ -991,25 +1109,59 @@ function showLobby() {
   const deckA = g ? (g.deck.A.length + g.newq.A.length) : 0;
   const deckJ = g ? (g.deck.J.length + g.newq.J.length) : 0;
   const playing = g && g.status === 'playing';
+  // plateau d'origine : choix des questions ; plateau de voyage : le quiz (rien a regler)
+  const qBox = h('div', { class: 'lobby-q' },
+    h('label', { text: 'Preguntas de las casillas' }),
+    qgrid, qhint, frBox,
+    (deckA || deckJ) ? h('p', { class: 'note', text: `Preguntas nuevas para «Verdad»: ${deckA} de ${NAME('A')} · ${deckJ} de ${NAME('J')}` }) : null);
+  const vjStats = h('div', { class: 'vj-stats' });
+  const drawVj = () => {
+    const st = quizStats(S.qzHist);
+    clear(vjStats);
+    for (const k of ['A', 'J']) {
+      const tot = QUIZ.filter((q) => q.country === LEARNS[k]).length;
+      const ok = Object.values(st[k]).filter((r) => r.lastOk).length;
+      vjStats.append(h('div', null, h('b', { text: `${ok} / ${tot}` }), `${PLAYERS[k].short} sobre ${landOf(k).name}`));
+    }
+  };
+  const vjBox = h('div', { class: 'vj-box' },
+    h('p', { class: 'note', text: `${NAME('A')} viaja de Caracas a Bruselas y responde sobre Bélgica; ${NAME('J')} viaja de Bruselas a Caracas y responde sobre Venezuela. Un solo dado.` }),
+    vjStats,
+    h('button', { class: 'fr-link', text: '🌍 Ver lo que aprendimos', onclick: () => showQuizHist() }));
+  qzLobby = drawVj;
+  const bgrid = h('div', { class: 'boards' });
+  const drawB = () => {
+    clear(bgrid);
+    for (const b of Object.values(BOARDS)) {
+      bgrid.append(h('button', { class: 'bd' + (b.id === board ? ' on' : ''), onclick: () => { board = b.id; store('board', b.id); sfx.play('tick'); drawB(); } },
+        h('img', { alt: '', src: `${b.base}/board-sm.webp` }),
+        h('b', { text: `${b.icon} ${b.name}` }),
+        h('small', { text: b.blurb })));
+    }
+    qBox.hidden = board === 'viaje';
+    vjBox.hidden = board !== 'viaje';
+    drawVj();
+  };
+  drawB();
   screen('lobby',
     S.game ? h('button', { class: 'x', 'aria-label': 'Cerrar', text: '✕', onclick: () => { S.lobbyForced = false; hide('lobby'); if (S.game) push(S.game); } }) : null,
     h('div', { class: 'logo', text: '♥' }),
     h('h1', { text: 'Nueva partida' }),
     playing ? h('p', { class: 'warn', text: '⚠️ Hay una partida en curso: se guardará en el archivo y empezará una nueva.' }) : null,
+    h('label', { text: 'Tablero' }),
+    bgrid,
     h('label', { text: '¿Quién empieza?' }),
     seg([['A', NAME('A')], ['rand', 'Al azar 🎲'], ['J', NAME('J')]], () => first, (v) => { first = v; }),
     h('label', { text: '¿Cuándo termina?' }),
     seg([['both', 'Cuando los dos llegan'], ['first', 'Cuando llega el primero']], () => endMode, (v) => { endMode = v; }),
-    h('label', { text: 'Preguntas de las casillas' }),
-    qgrid, qhint, frBox,
-    (deckA || deckJ) ? h('p', { class: 'note', text: `Preguntas nuevas para «Verdad»: ${deckA} de ${NAME('A')} · ${deckJ} de ${NAME('J')}` }) : null,
+    qBox, vjBox,
     h('button', {
       class: 'btn big', text: '¡Empezar! 💘', onclick: async (e) => {
         e.currentTarget.disabled = true;
         sfx.unlock();
         const f = first === 'rand' ? (Math.random() < 0.5 ? 'A' : 'J') : first;
         if (S.game && S.game.log.length) await net.archive(S.game);
-        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode, frlvl, frhist: S.frHist }));
+        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode, frlvl, frhist: S.frHist, board, qzhist: S.qzHist }));
         S.lobbyForced = false;
         hide('lobby');
         hide('end');
@@ -1030,14 +1182,23 @@ function showEnd(g) {
   const typed = $$('#scr-end input.inp').map((i) => i.value);
   const inputs = [0, 1, 2, 3, 4].map((i) => h('input', { class: 'inp', type: 'text', maxlength: '200', placeholder: `Pregunta ${i + 1}`, value: (typed[i] != null && !first ? typed[i] : mine[i]) || '' }));
   const theirs = g.newq[other(S.me)];
+  const vj = isViaje(g);
+  const qzLine = (k) => {
+    const rows = g.log.filter((l) => l && l.type === 'quiz' && !l.skip && l.by === k);
+    return `${NAME(k)} acertó ${rows.filter((l) => l.ok).length} de ${rows.length} sobre ${landOf(k).name}`;
+  };
   screen('end',
-    h('div', { class: 'logo beat', text: '💘' }),
+    h('div', { class: 'logo beat', text: vj ? '🌍' : '💘' }),
     h('h1', { text: winner ? `¡Gana ${NAME(winner)}!` : '¡Empate de amor!' }),
     h('div', { class: 'final-scores' },
       ...['A', 'J'].map((k) => h('div', { class: 'fs' + (winner === k ? ' win' : '') }, h('span', { class: `tok big tok-${k}`, text: k }), h('b', { text: g.score[k] }), h('small', { text: NAME(k) })))),
+    vj ? h('p', { class: 'note', text: qzLine('A') }) : null,
+    vj ? h('p', { class: 'note', text: qzLine('J') }) : null,
     h('button', { class: 'btn ghost', text: '📜 Ver todas nuestras respuestas', onclick: showHistory }),
+    vj ? h('button', { class: 'btn ghost', text: '🌍 Lo que aprendimos', onclick: () => showQuizHist() }) : null,
     g.qmode === 'frances' ? h('button', { class: 'btn ghost', text: '🥐 Historial de francés', onclick: () => showFrances() }) : null,
-    h('h2', { text: 'Al final, cada uno crea 5 preguntas nuevas' }),
+    // les 5 questions a ecrire servent a « Verdad » : pas sur le plateau de voyage
+    ...(vj ? [] : [h('h2', { text: 'Al final, cada uno crea 5 preguntas nuevas' }),
     h('p', { class: 'note', text: `Aparecerán en la próxima partida cuando ${NAME(other(S.me))} elija «Verdad».` }),
     ...inputs,
     h('button', {
@@ -1049,7 +1210,7 @@ function showEnd(g) {
         if (ok) toast('¡Preguntas guardadas! 💌');
       },
     }),
-    h('p', { class: 'note', text: theirs.length ? `${NAME(other(S.me))} ya escribió sus ${theirs.length} preguntas ✓` : `${NAME(other(S.me))} todavía está escribiendo sus preguntas…` }),
+    h('p', { class: 'note', text: theirs.length ? `${NAME(other(S.me))} ya escribió sus ${theirs.length} preguntas ✓` : `${NAME(other(S.me))} todavía está escribiendo sus preguntas…` })]),
     h('button', { class: 'btn big', text: 'Nueva partida 🎲', onclick: openLobby }));
   if (first) {
     sfx.play('win');
@@ -1063,20 +1224,22 @@ function showHistory() {
   const log = g ? [...g.log].reverse() : [];
   if (!log.length) list.append(h('p', { class: 'note', text: 'Todavía no hay respuestas.' }));
   for (const l of log) {
-    const t = BOARD.tiles[l.n];
     const pts = Object.entries(l.pts || {}).filter(([, v]) => v > 0).map(([k, v]) => `+${v} ${PLAYERS[k].short}`).join(' ');
     // carte de francais : examen ecrit (l'apprenante est tombee) ou classe orale (le prof)
     const fr = l.type === 'frances' && !l.skip;
     const exam = fr && l.by === FR_LEARNER;
     const good = fr && !exam ? !!l.knew : l.ok;
-    const status = !fr ? (l.ok ? '✓ vale' : l.skip ? '⏭️ carta cerrada' : l.mg ? mgLine(l) : '✗ no vale')
+    const qz = l.type === 'quiz';
+    const status = qz ? (l.skip ? '⏭️ carta cerrada' : l.ok ? '✓ acertó' : `✗ falló${l.mg ? ' · ' + mgLine(l) : ''}`)
+      : !fr ? (l.ok ? '✓ vale' : l.skip ? '⏭️ carta cerrada' : l.mg ? mgLine(l) : '✗ no vale')
       : exam ? (l.ok ? '✓ correcto' : `✗ por repasar${l.mg ? ' · ' + mgLine(l) : ''}`)
         : (l.knew ? `✓ ${PLAYERS[FR_LEARNER].short} lo sabía` : '📚 aprendido en clase');
     const item = h('div', { class: 'hist-item' },
-      h('div', { class: 'hist-top' }, h('span', { class: `tok tok-${l.by}`, text: l.by }), h('b', { text: tileLabel(l) }), h('span', { class: 'pts', text: pts || '—' })),
+      h('div', { class: 'hist-top' }, h('span', { class: `tok tok-${l.by}`, text: l.by }), h('b', { text: qz ? `${tileLabel(l)} · ${(COUNTRIES[l.country] || {}).name || ''}` : tileLabel(l) }), h('span', { class: 'pts', text: pts || '—' })),
       l.q && l.q !== tileLabel(l) ? h('div', { class: 'hist-q', text: l.q }) : null,
       l.a ? h('div', { class: 'hist-a', text: `«${l.a}»` }) : null,
-      fr && l.fa ? h('div', { class: 'fr-ans', text: l.fa }) : null,
+      (fr || (qz && !l.ok && !l.skip)) && l.fa ? h('div', { class: 'fr-ans', text: l.fa }) : null,
+      qz && !l.skip && l.fact ? h('div', { class: 'qz-fact', text: `💡 ${l.fact}` }) : null,
       h('small', { class: good ? 'ok' : 'ko', text: status }));
     if (l.photo) {
       const img = h('img', { class: 'photo small', alt: 'foto' });
@@ -1087,6 +1250,7 @@ function showHistory() {
   }
   screen('hist', closeBtn('hist'), h('h1', { text: 'Nuestras respuestas' }),
     g && g.qmode === 'frances' ? h('button', { class: 'btn ghost', text: '🥐 Historial de francés (todas las partidas)', onclick: () => showFrances() }) : null,
+    isViaje(g) ? h('button', { class: 'btn ghost', text: '🌍 Lo que aprendimos (todas las partidas)', onclick: () => showQuizHist() }) : null,
     list);
 }
 
@@ -1143,9 +1307,59 @@ function showFrances(keep) {
   el.firstChild.scrollTop = top;
 }
 
+// ------------------------------------------------------------------ quiz Belgica / Venezuela
+/** Recopie chaque question de quiz terminee dans l'historique permanent de la salle (une fiche par carte). */
+function syncQuiz(g) {
+  if (!S.qzHist || !g || !g.log) return;
+  for (const l of g.log) {
+    if (!l || l.type !== 'quiz' || l.skip || !l.cid || !l.qid) continue;
+    if (S.qzHist[l.cid] || S.qzSent[l.cid]) continue;
+    S.qzSent[l.cid] = 1;
+    net.saveQuiz(l.cid, { qid: l.qid, by: l.by, ok: l.ok ? 1 : 0, at: l.at || Date.now(), g: g.id || '' })
+      .catch(() => { delete S.qzSent[l.cid]; });
+  }
+}
+
+/** Ce que chacun a appris sur le pays de l'autre, d'une partie a l'autre : acquis ou a revoir. */
+function showQuizHist(keep) {
+  const tab = S.qzTab || S.me || 'A';
+  const land = landOf(tab);
+  const st = quizStats(S.qzHist)[tab];
+  const pool = QUIZ.filter((q) => q.country === LEARNS[tab]);
+  const rows = pool.filter((q) => st[q.id]).map((q) => ({ q, s: st[q.id] })).sort((x, y) => y.s.last - x.s.last);
+  const known = rows.filter((r) => r.s.lastOk).length;
+  const day = (t) => new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+  const list = h('div', { class: 'hist' });
+  if (!S.qzHist) list.append(h('p', { class: 'note', text: 'Cargando…' }));
+  else if (!rows.length) list.append(h('p', { class: 'note', text: `Todavía no hay preguntas respondidas. Elijan el tablero «${BOARDS.viaje.name}» al empezar una partida ✈️` }));
+  for (const { q, s } of rows) {
+    const cat = CATS[q.cat] || { icon: '🌍', label: '' };
+    list.append(h('div', { class: 'hist-item fr-item' + (s.lastOk ? '' : ' again') },
+      h('div', { class: 'hist-top' }, h('b', { text: `${cat.icon} ${cat.label}` }), h('span', { class: 'pts', text: day(s.last) })),
+      h('div', { class: 'hist-q', text: q.q }),
+      h('div', { class: 'fr-ans', text: q.opts[0] }),
+      q.fact ? h('div', { class: 'qz-fact', text: `💡 ${q.fact}` }) : null,
+      h('small', { class: s.lastOk ? 'ok' : 'ko', text: `${s.lastOk ? '✓ acertada' : '✗ por repasar'} · ${s.ok} ✓ / ${s.ko} ✗` })));
+  }
+  const old = document.getElementById('scr-qzhist');
+  const open = !!old && old.classList.contains('on');
+  const top = keep && open ? old.firstChild.scrollTop : 0;
+  if (old && !open) document.body.append(old); // toujours au-dessus des autres ecrans
+  const el = screen('qzhist', closeBtn('qzhist'),
+    h('h1', { text: 'Lo que aprendimos' }),
+    seg(['A', 'J'].map((k) => [k, `${PLAYERS[k].short} · ${landOf(k).name}`]), () => tab, (v) => { S.qzTab = v; showQuizHist(); }),
+    h('div', { class: 'fr-sum' },
+      h('div', null, h('b', { text: rows.length }), h('small', { text: 'respondidas' })),
+      h('div', { class: 'ok' }, h('b', { text: known }), h('small', { text: 'acertadas' })),
+      h('div', { class: 'ko' }, h('b', { text: rows.length - known }), h('small', { text: 'por repasar' }))),
+    h('p', { class: 'note', text: `${rows.length} de las ${pool.length} preguntas sobre ${land.name}` }),
+    list);
+  el.firstChild.scrollTop = top;
+}
+
 function showRules() {
   screen('rules', closeBtn('rules'), h('h1', { text: 'Reglas' }),
-    h('div', { class: 'rules' }, ...RULES.map(([i, t]) => h('div', { class: 'rule' }, h('span', { text: i }), h('p', { text: t })))));
+    h('div', { class: 'rules' }, ...(isViaje(S.game) ? RULES_VIAJE : RULES).map(([i, t]) => h('div', { class: 'rule' }, h('span', { text: i }), h('p', { text: t })))));
 }
 
 // ------------------------------------------------------------------ menu d'options
@@ -1233,6 +1447,7 @@ function showMenu() {
   list.append(
     opt('📜', 'Nuestras respuestas', null, go(showHistory)),
     opt('🥐', 'Historial de francés', `Lo que ${PLAYERS[FR_LEARNER].short} ya sabe y lo que toca repasar`, go(() => showFrances())),
+    opt('🌍', 'Lo que aprendimos', 'El quiz de Bélgica y Venezuela, partida tras partida', go(() => showQuizHist())),
     opt('📖', 'Reglas', null, go(showRules)),
     opt(sfx.isMuted() ? '🔊' : '🔇', sfx.isMuted() ? 'Activar el sonido' : 'Silenciar', null, go(toggleSound)),
     opt('🔗', `Enviar su enlace a ${NAME(o)}`, null, copy),

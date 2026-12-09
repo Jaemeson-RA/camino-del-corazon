@@ -107,6 +107,7 @@ export const TYPE_BADGE = {
   vr: { text: 'Verdad o reto', cls: 'b-vr' },
   foto: { text: 'Foto', cls: 'b-foto' },
   frances: { text: 'Francés', cls: 'b-frances' },
+  quiz: { text: 'Quiz', cls: 'b-quiz' },
   libre: { text: 'Pregunta libre', cls: 'b-libre' },
   back2: { text: '¡Oh no!', cls: 'b-back' },
   meta: { text: '¡Meta!', cls: 'b-meta' },
@@ -120,4 +121,17 @@ export const RULES = [
   ['😜', '«Retrocede 2 casillas»: retrocedes y respondes la casilla donde caes. «Verdad o reto»: eliges tú.'],
   ['💘', 'Al final, cada uno crea 5 preguntas nuevas: aparecerán en la próxima partida cuando el otro elija «Verdad».'],
   ['🥐', 'Modo «Clase de francés»: si cae Ale, escribe su respuesta y Jaeme la corrige; si cae Jaeme, le hace la pregunta en voz alta. Todo queda guardado en el historial de francés.'],
+];
+
+// Plateau « De Bruselas a Caracas »
+export const RULES_VIAJE = [
+  ['✈️', 'Viajes cruzados: Jaeme sale de Bruselas rumbo a Caracas y Ale sale de Caracas rumbo a Bruselas. Por turnos, cada uno lanza un solo dado.'],
+  ['🧠', 'En cada casilla te toca una pregunta sobre el país del otro, con tres opciones. Si aciertas: +1 punto.'],
+  ['🤫', 'Tu pareja ve la respuesta correcta y un dato curioso mientras eliges. ¡Prohibido soplar!'],
+  ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
+  ['🎭', '«Reto viajero»: un mini reto con el país del otro. «Pregunta libre»: tu pareja te pregunta lo que quiera.'],
+  ['⛈️', '«Tormenta»: retrocedes 2 casillas y respondes donde caigas.'],
+  ['🤝', 'Si los dos coinciden en la misma casilla, a mitad del océano o donde sea: +1 punto para cada uno.'],
+  ['🔄', '«Otra pregunta»: una vez por partida. Las preguntas falladas vuelven a salir en las próximas partidas.'],
+  ['🌍', 'Todo queda guardado en «Lo que aprendimos»: lo que ya saben del país del otro y lo que toca repasar.'],
 ];

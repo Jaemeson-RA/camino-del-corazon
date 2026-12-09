@@ -1,12 +1,15 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612071237';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612071237';
-import { uid, rint, pick, plain } from './util.js?v=202612071237';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612071237';
+import { BOARD } from './board-data.js?v=202612082231';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082231';
+import { uid, rint, pick, plain } from './util.js?v=202612082231';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082231';
+import { boardOf, lastOf, physOf } from './boards.js?v=202612082231';
+import { LEARNS, drawQuiz, quizFields, drawReto, quizStats } from './quiz.js?v=202612082231';
 
-export const LAST = BOARD.tiles.length - 1; // case META
+export { boardOf, lastOf, physOf, boardId } from './boards.js?v=202612082231';
+export const LAST = BOARD.tiles.length - 1; // case META du plateau d'origine
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -25,8 +28,10 @@ export function norm(g0) {
   g.endMode = g.endMode || 'both';
   g.qs = g.qs || {};
   g.qseen = arr(g.qseen);
+  g.qzseen = arr(g.qzseen);
   g.qmode = g.qmode || 'tablero';
   g.rr = { A: 0, J: 0, ...(g.rr || {}) };
+  if (g.card && g.card.opts) g.card.opts = arr(g.card.opts);
   if (g.mg) {
     g.mg.st = g.mg.st || {};
     if (g.mg.type === 'ppt') {
@@ -44,11 +49,20 @@ export function norm(g0) {
   return g;
 }
 
-export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null } = {}) {
+export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null, board = 'corazon', qzhist = null } = {}) {
   const p = norm(prev) || {};
+  const viaje = board === 'viaje';
   // questions des dalles : tirees une fois pour la partie (meme tirage sur les deux telephones)
   // mode « frances » : frlvl = niveau du cours, frhist = historique des reponses (questions ratees d'abord)
-  const set = drawSet(qmode, prev ? markSeen(p) : [], { lvl: frlvl, hist: frhist });
+  // plateau « viaje » : pas de tirage, la question du quiz est choisie quand on tombe sur la dalle
+  const seen0 = !prev ? [] : p.board === 'viaje' ? arr(p.qseen) : markSeen(p);
+  const set = viaje ? { qs: {}, seen: seen0 } : drawSet(qmode, seen0, { lvl: frlvl, hist: frhist });
+  // quiz : on ecarte d'abord les questions deja reussies (historique permanent), les ratees reviennent
+  let qzseen = arr(p.qzseen);
+  if (qzhist) {
+    const st = quizStats(qzhist);
+    qzseen = [...new Set(['A', 'J'].flatMap((k) => Object.keys(st[k]).filter((id) => st[k][id].lastOk)))];
+  }
   const deck = { A: [], J: [] };
   for (const k of ['A', 'J']) {
     const keep = arr(p.deck && p.deck[k]).filter((it) => it && it.t && !(p.usedDeck || {})[it.id]);
@@ -59,14 +73,20 @@ export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas',
     id: 'g' + uid(8), status: 'playing', endMode, turn: first, startedAt: Date.now(),
     pos: { A: 0, J: 0 }, score: { A: 0, J: 0 }, done: { A: false, J: false },
     log: [], usedVR: {}, usedDeck: {}, deck, newq: {}, n: 0,
-    qmode, qs: set.qs, qseen: set.seen,
-    ...(qmode === 'frances' ? { frlvl: Number(frlvl) || 1 } : {}),
+    qmode: viaje ? 'quiz' : qmode, qs: set.qs, qseen: set.seen,
+    ...(viaje ? { board: 'viaje', qzseen } : {}),
+    ...(qmode === 'frances' && !viaje ? { frlvl: Number(frlvl) || 1 } : {}),
   };
 }
 
-function cardFor(g, n, me) {
-  const t = BOARD.tiles[n];
+/** Carte de la case ou se trouve `me` (g.pos = progression ; n = dalle physique). */
+function cardFor(g, me) {
+  const B = boardOf(g);
+  const p = g.pos[me];
+  const n = physOf(g, me, p);
+  const t = B.data.tiles[n];
   const c = { id: 'c' + uid(8), n, by: me, type: t.type, at: Date.now() };
+  if (B.id === 'viaje') return p >= lastOf(g) ? { ...c, type: 'meta', phase: 'meta', label: t.label } : viajeCard(g, t, c, me);
   const tq = tileQ(g, n);
   // classe de francais : la reponse attendue (fa) et l'astuce voyagent avec la carte
   if (tq && tq.fr && ['adivina', 'sincero', 'foto'].includes(t.type)) {
@@ -84,13 +104,42 @@ function cardFor(g, n, me) {
   }
 }
 
+/** Plateau « De Bruselas a Caracas » : chacun est interroge sur le pays de l'autre. */
+function viajeCard(g, t, c, me) {
+  const country = LEARNS[me];
+  switch (t.type) {
+    case 'quiz': {
+      const q = drawQuiz(country, t.cat, g.qzseen);
+      if (!g.qzseen.includes(q.id)) g.qzseen.push(q.id);
+      return { ...c, phase: 'answer', ...quizFields(q) };
+    }
+    case 'reto': {
+      const [id, text] = drawReto(country, g.usedVR);
+      g.usedVR[id] = true;
+      return { ...c, type: 'vr', vr: 'reto', phase: 'answer', q: fill(text, me), label: 'Reto viajero' };
+    }
+    case 'libre': return { ...c, phase: 'ask', label: t.label };
+    case 'back2': return { ...c, phase: 'back2', label: t.label };
+    default: return null;
+  }
+}
+
+/** Trajets croises : quand les deux pions se retrouvent sur la meme dalle, +1 chacun. */
+function meet(g, me) {
+  if (!boardOf(g).mirror) return;
+  if (!g.pos.A || !g.pos.J || g.pos.A + g.pos.J !== lastOf(g)) return;
+  g.score.A += 1;
+  g.score.J += 1;
+  g.meet = { id: 'e' + uid(8), n: physOf(g, me, g.pos[me]) };
+}
+
 const bump = (g) => { g.n = (g.n || 0) + 1; return g; };
 
 /** « Otra pregunta » : changements de question permis par joueur et par partie. */
 export const REROLLS = 1;
 export const canReroll = (g, me) => {
   const c = g && g.card;
-  return !!c && c.phase === 'answer' && c.by === me && ['adivina', 'sincero', 'foto', 'frances'].includes(c.type)
+  return !!c && c.phase === 'answer' && c.by === me && ['adivina', 'sincero', 'foto', 'frances', 'quiz'].includes(c.type)
     && !c.answer && !c.photo && ((g.rr && g.rr[me]) || 0) < REROLLS;
 };
 
@@ -98,6 +147,15 @@ export function reroll(g0, me) {
   const g = norm(g0);
   if (!canReroll(g, me)) return null;
   const c = g.card;
+  if (c.type === 'quiz') {
+    const nq = drawQuiz(c.country, c.cat, g.qzseen, [c.qid]);
+    if (!nq || nq.id === c.qid) return null;
+    if (!g.qzseen.includes(nq.id)) g.qzseen.push(nq.id);
+    Object.assign(c, quizFields(nq));
+    g.rr[me] += 1;
+    c.rerolled = (c.rerolled || 0) + 1;
+    return bump(g);
+  }
   const q = rerollQ(g, c.n);
   if (!q) return null;
   g.qs['t' + c.n] = q.id;
@@ -114,13 +172,16 @@ export function reroll(g0, me) {
 export function roll(g0, me, d1, d2) {
   const g = norm(g0);
   if (!g || g.status !== 'playing' || g.turn !== me || g.card || g.done[me]) return null;
+  if (boardOf(g).dice === 1) d2 = 0; // plateau a un seul de
+  const last = lastOf(g);
   const from = g.pos[me];
-  const to = Math.min(LAST, from + d1 + d2);
+  const to = Math.min(last, from + d1 + d2);
   g.dice = { d1, d2, by: me, id: 'd' + uid(8) };
   g.move = { by: me, from, to, id: 'm' + uid(8), back: false };
   g.pos[me] = to;
-  if (to === LAST) g.done[me] = true;
-  const c = cardFor(g, to, me);
+  if (to === last) g.done[me] = true;
+  meet(g, me);
+  const c = cardFor(g, me);
   if (c) g.card = c; else delete g.card;
   return bump(g);
 }
@@ -163,10 +224,25 @@ export function ask(g0, me, text) {
   return bump(g);
 }
 
-export function answer(g0, me, { text = '', photo = '', knew = null } = {}) {
+export function answer(g0, me, { text = '', photo = '', knew = null, pick: choice = null } = {}) {
   const g = norm(g0);
   const c = g && g.card;
   if (!c || c.phase !== 'answer' || c.by !== me) return null;
+  // quiz : le verdict est immediat (pas de juge), le rattrapage par minijeu reste possible
+  if (c.type === 'quiz') {
+    const i = Number(choice);
+    if (choice == null || !Number.isInteger(i) || i < 0 || i >= c.opts.length) return null;
+    c.pick = i;
+    c.answer = c.opts[i];
+    c.ok = i === c.ci;
+    if (c.ok) {
+      g.score[me] += 1;
+      c.pts = { [me]: 1 };
+      c.phase = 'result';
+    } else c.phase = 'rescue';
+    delete c.typing;
+    return bump(g);
+  }
   c.answer = String(text).trim().slice(0, 600);
   if (photo) c.photo = photo;
   if (c.type === 'frances' && knew != null) c.knew = knew ? 1 : 0;
@@ -212,7 +288,8 @@ export function back2(g0, me) {
   const to = Math.max(0, from - 2);
   g.pos[me] = to;
   g.move = { by: me, from, to, id: 'm' + uid(8), back: true };
-  const nc = cardFor(g, to, me);
+  meet(g, me);
+  const nc = cardFor(g, me);
   if (nc) g.card = nc; else delete g.card;
   return bump(g);
 }
@@ -233,6 +310,7 @@ function endTurn(g) {
       pts: c.pts || {}, author: c.author || '', skip: !!c.skipped,
       qid: c.qid || '', cid: c.id || '', at: Date.now(),
       ...(c.type === 'frances' ? { fa: c.fa || '', knew: c.knew ? 1 : 0 } : {}),
+      ...(c.type === 'quiz' ? { fa: (c.opts || [])[c.ci] || '', fact: c.fact || '', cat: c.cat || '', country: c.country || '' } : {}),
     });
   }
   delete g.card;

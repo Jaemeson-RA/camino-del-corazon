@@ -133,3 +133,7 @@ export function archive(g) {
 // meme ecriture depuis les deux telephones ne cree pas de doublon).
 export function saveFrances(id, rec) { return set(ref(db, P(`-frances/${id}`)), clean(rec)); }
 export function watchFrances(cb) { return onValue(ref(db, P('-frances')), (s) => cb(s.val() || {})); }
+
+// Historique du quiz « De Bruselas a Caracas » : meme principe, sous corazon/<cle>-quiz.
+export function saveQuiz(id, rec) { return set(ref(db, P(`-quiz/${id}`)), clean(rec)); }
+export function watchQuiz(cb) { return onValue(ref(db, P('-quiz')), (s) => cb(s.val() || {})); }

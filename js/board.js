@@ -1,10 +1,11 @@
 // Plateau : fond, stickers animes, effets d'ambiance, pions, camera (zoom),
 // creux des dalles soulevees.
-import { BOARD } from './board-data.js?v=202612071237';
-import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202612071237';
-import { play } from './sfx.js?v=202612071237';
+import { BOARDS } from './boards.js?v=202612082231';
+import { h, $, sleep, clamp, rint, reducedMotion } from './util.js?v=202612082231';
+import { play } from './sfx.js?v=202612082231';
 
-const T = BOARD.tiles;
+let cur = BOARDS.corazon; // plateau affiche
+let T = cur.data.tiles;
 let root, viewport, board, pawnsEl, holesEl, fxEl, hlEl, varEl;
 let tileFaces = {}; // dalles dont la question a change : n -> image
 const pawns = {};
@@ -23,9 +24,10 @@ export function mountBoard(container) {
   root = container;
   viewport = h('div', { class: 'viewport' });
   board = h('div', { class: 'board' });
+  board.dataset.board = cur.id;
   const base = h('img', {
-    class: 'base', alt: 'Camino del Corazón', draggable: 'false', decoding: 'async',
-    src: 'assets/board-sm.webp',
+    class: 'base', alt: cur.name, draggable: 'false', decoding: 'async',
+    src: `${cur.base}/board-sm.webp`,
   });
   board.append(base);
   // faces des dalles tirees pour cette partie (par-dessus le fond, sous les stickers)
@@ -34,16 +36,6 @@ export function mountBoard(container) {
   // effets sous les stickers (pouls, lueurs)
   fxEl = h('div', { class: 'fx' });
   board.append(fxEl);
-  for (const name of STICKER_ORDER) {
-    const s = BOARD.stickers[name];
-    if (!s) continue;
-    const el = h('img', {
-      class: `stk stk-${name}`, src: `assets/stickers/${name}.webp`, alt: '', draggable: 'false', decoding: 'async',
-      style: { left: pct(s[0]), top: pct(s[1]), width: pct(s[2]), height: pct(s[3]) },
-    });
-    el.dataset.name = name;
-    board.append(el);
-  }
   holesEl = h('div', { class: 'holes' });
   hlEl = h('div', { class: 'hl-layer' });
   pawnsEl = h('div', { class: 'pawns' });
@@ -58,21 +50,62 @@ export function mountBoard(container) {
   }
   viewport.append(board);
   root.append(viewport);
-  buildAmbience();
+  if (reducedMotion()) board.classList.add('calm');
+  dress();
+  if (!reducedMotion()) setInterval(floatHeart, 2600);
   bindCamera();
-  if (window.devicePixelRatio * Math.max(innerWidth, innerHeight) > 2200) upgradeRes();
+  if (hiRes()) upgradeRes();
   new ResizeObserver(() => layout()).observe(root);
   layout();
   return board;
 }
 
+const hiRes = () => window.devicePixelRatio * Math.max(innerWidth, innerHeight) > 2200;
+
 function upgradeRes() {
   if (fullRes) return;
   fullRes = true;
+  const b = cur;
   const img = new Image();
   img.decoding = 'async';
-  img.src = 'assets/board.webp';
-  img.onload = () => { $('.base', board).src = img.src; };
+  img.src = `${b.base}/board.webp`;
+  img.onload = () => { if (cur === b) $('.base', board).src = img.src; };
+}
+
+/** Stickers et ambiance du plateau courant (sous les creux et les pions). */
+function dress() {
+  const stickers = cur.data.stickers || {};
+  for (const name of STICKER_ORDER) {
+    const s = stickers[name];
+    if (!s) continue;
+    const el = h('img', {
+      class: `stk stk-${name}`, src: `${cur.base}/stickers/${name}.webp`, alt: '', draggable: 'false', decoding: 'async',
+      style: { left: pct(s[0]), top: pct(s[1]), width: pct(s[2]), height: pct(s[3]) },
+    });
+    el.dataset.name = name;
+    board.insertBefore(el, holesEl);
+  }
+  if (cur.id === 'corazon') buildAmbience();
+  else buildTravel();
+}
+
+/** Change de plateau (nouvelle partie sur un autre plateau). Renvoie true s'il a change. */
+export function useBoard(id) {
+  const next = BOARDS[id] || BOARDS.corazon;
+  if (next === cur) return false;
+  cur = next;
+  T = cur.data.tiles;
+  tileFaces = {};
+  board.querySelectorAll('.stk, .glow, .steam, .bubble, .ripple, .spark, .float-heart').forEach((e) => e.remove());
+  for (const el of [fxEl, varEl, holesEl, hlEl]) el.replaceChildren();
+  board.dataset.board = cur.id;
+  const base = $('.base', board);
+  base.alt = cur.name;
+  base.src = `${cur.base}/board-sm.webp`;
+  fullRes = false;
+  dress();
+  if (hiRes()) upgradeRes();
+  return true;
 }
 
 /** Taille du plateau : contenu dans la zone, ratio 3:2. */
@@ -89,7 +122,7 @@ export function layout() {
 
 // ------------------------------------------------------------------ ambiance
 function buildAmbience() {
-  if (reducedMotion()) board.classList.add('calm');
+  const BOARD = cur.data;
   // pouls qui parcourt la ligne de l'electrocardiogramme
   fxEl.append(h('div', { class: 'ecg-pulse' }));
   // lueurs des bougies
@@ -115,12 +148,16 @@ function buildAmbience() {
   // etincelles autour du coeur et du titre
   const sparks = [[44.5, 46], [61, 44], [58, 63], [47.5, 64.5], [10, 3.5], [20, 9.5], [3.5, 8], [64, 6.5], [92.5, 13]];
   sparks.forEach(([x, y], i) => board.append(h('div', { class: 'spark', style: { left: pct(x), top: pct(y), animationDelay: `${(i * 0.83) % 4}s` } })));
-  // petits coeurs qui montent dans les marges
-  if (!reducedMotion()) setInterval(floatHeart, 2600);
 }
 
+/** Plateau « viaje » : reflets qui scintillent sur la mer. */
+function buildTravel() {
+  [[30, 36], [70, 37], [14, 36], [22, 64], [45, 66], [60, 63]].forEach(([x, y], i) => board.append(h('div', { class: 'spark sea', style: { left: pct(x), top: pct(y), animationDelay: `${(i * 0.9) % 4}s` } })));
+}
+
+// petits coeurs qui montent dans les marges (plateau d'origine seulement)
 function floatHeart() {
-  if (document.hidden || board.querySelectorAll('.float-heart').length > 5) return;
+  if (cur.id !== 'corazon' || document.hidden || board.querySelectorAll('.float-heart').length > 5) return;
   const side = Math.random();
   const x = side < 0.45 ? rint(1, 5) : side < 0.9 ? rint(95, 99) : rint(20, 80);
   const y = side < 0.9 ? rint(55, 95) : 97;
@@ -132,11 +169,14 @@ function floatHeart() {
 // ------------------------------------------------------------------ pions
 const pawnKey = { A: [-1, 0], J: [1, 0] };
 
-function pawnSpot(n, k, posAll) {
-  const t = T[n];
+// progression -> dalle physique : sur un plateau « miroir », Alejandra parcourt les dalles a l'envers
+const phys = (k, p) => (cur.mirror && k === 'A' ? T.length - 1 - p : p);
+
+function pawnSpot(p, k, posAll) {
+  const t = T[phys(k, p)];
   let [x, y] = t.pawn;
-  const shared = posAll && posAll.A === posAll.J;
-  if (shared) x += pawnKey[k][0] * Math.min(2.2, t.box[2] * 0.2);
+  const shared = posAll && phys('A', posAll.A || 0) === phys('J', posAll.J || 0);
+  if (shared) x += pawnKey[k][0] * Math.min(2.2, Math.max(cur.mirror ? 1.6 : 0, t.box[2] * 0.2));
   return [x, y];
 }
 
@@ -240,13 +280,13 @@ export function showHole(n, on) {
   let el = holesEl.querySelector('#' + id);
   if (on && !el) {
     const t = T[n];
-    el = h('img', { id, class: 'hole', src: `assets/tiles/hole_${String(n).padStart(2, '0')}.webp`, alt: '',
+    el = h('img', { id, class: 'hole', src: `${cur.base}/tiles/hole_${String(n).padStart(2, '0')}.webp`, alt: '',
       style: { left: pct(t.box[0]), top: pct(t.box[1]), width: pct(t.box[2]), height: pct(t.box[3]) } });
     holesEl.append(el);
   } else if (!on && el) el.remove();
   const v = varEl.querySelector(`[data-n="${n}"]`);
   if (v) v.classList.toggle('up', !!on);
-  for (const name of ATTACHED[n] || []) {
+  for (const name of (cur.id === 'corazon' && ATTACHED[n]) || []) {
     const s = board.querySelector(`.stk-${name}`);
     if (s) s.classList.toggle('lifted-away', !!on);
   }
@@ -254,9 +294,9 @@ export function showHole(n, on) {
 
 /** Petit choc quand la dalle se repose. */
 export function settleTile(n) {
-  if (n >= T.length - 1) return;
+  if (!cur.mirror && n >= T.length - 1) return; // le coeur final n'est pas une dalle
   const t = T[n];
-  const el = h('img', { class: 'settle', src: tileFaces[n] || `assets/tiles/face_${String(n).padStart(2, '0')}.webp`, alt: '',
+  const el = h('img', { class: 'settle', src: tileFaces[n] || `${cur.base}/tiles/face_${String(n).padStart(2, '0')}.webp`, alt: '',
     style: { left: pct(t.box[0]), top: pct(t.box[1]), width: pct(t.box[2]), height: pct(t.box[3]) } });
   hlEl.append(el);
   setTimeout(() => el.remove(), 700);
