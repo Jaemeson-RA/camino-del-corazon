@@ -226,8 +226,8 @@ export const VIAJE = {
   },
   {
    "n": 14,
-   "type": "quiz",
-   "label": "Arte y música",
+   "type": "musica",
+   "label": "Música",
    "box": [
     20.133,
     45.2,
@@ -237,8 +237,7 @@ export const VIAJE = {
    "pawn": [
     23.333,
     52.5
-   ],
-   "cat": "arte"
+   ]
   },
   {
    "n": 15,
@@ -289,8 +288,8 @@ export const VIAJE = {
   },
   {
    "n": 18,
-   "type": "reto",
-   "label": "Reto",
+   "type": "musica",
+   "label": "Música",
    "box": [
     46.8,
     45.2,
@@ -351,8 +350,8 @@ export const VIAJE = {
   },
   {
    "n": 22,
-   "type": "quiz",
-   "label": "Arte y música",
+   "type": "musica",
+   "label": "Música",
    "box": [
     73.467,
     45.2,
@@ -362,8 +361,7 @@ export const VIAJE = {
    "pawn": [
     76.667,
     52.5
-   ],
-   "cat": "arte"
+   ]
   },
   {
    "n": 23,

@@ -1,14 +1,14 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612082306';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082306';
-import { uid, rint, pick, plain } from './util.js?v=202612082306';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082306';
-import { boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612082306';
-import { LEARNS, drawQuiz, quizFields, drawReto, quizStats } from './quiz.js?v=202612082306';
+import { BOARD } from './board-data.js?v=202612082342';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082342';
+import { uid, rint, pick, plain } from './util.js?v=202612082342';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082342';
+import { boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612082342';
+import { LEARNS, drawQuiz, quizFields, drawReto, drawSong, quizStats } from './quiz.js?v=202612082342';
 
-export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612082306';
+export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612082342';
 export const LAST = BOARD.tiles.length - 1; // case META du plateau d'origine
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -118,6 +118,13 @@ function viajeCard(g, t, c, me) {
       const [id, text] = drawReto(country, g.usedVR);
       g.usedVR[id] = true;
       return { ...c, type: 'vr', vr: 'reto', phase: 'answer', q: fill(text, me), label: 'Reto viajero' };
+    }
+    // « Música » : une chanson du pays de l'autre + un mini reto, juge comme un reto
+    case 'musica': {
+      const s = drawSong(country, g.usedVR);
+      g.usedVR[s.id] = true;
+      g.usedVR[s.tid] = true;
+      return { ...c, type: 'vr', vr: 'reto', phase: 'answer', q: fill(s.task, me), label: t.label, mus: s.mus, fact: s.fact, country };
     }
     case 'libre': return { ...c, phase: 'ask', label: t.label };
     case 'back2': return { ...c, phase: 'back2', label: t.label };
@@ -332,6 +339,7 @@ function endTurn(g) {
       qid: c.qid || '', cid: c.id || '', at: Date.now(),
       ...(c.type === 'frances' ? { fa: c.fa || '', knew: c.knew ? 1 : 0 } : {}),
       ...(c.type === 'quiz' ? { fa: (c.opts || [])[c.ci] || '', fact: c.fact || '', cat: c.cat || '', country: c.country || '' } : {}),
+      ...(c.mus ? { mus: c.mus.a ? `${c.mus.t} — ${c.mus.a}` : c.mus.t } : {}),
     });
   }
   delete g.card;

@@ -3,7 +3,7 @@
 // Format : [id, categorie, question, [bonne reponse, fausse, fausse], dato]
 // Les ids sont stables (historique Firebase « -quiz ») : ajouter en fin de bloc,
 // ne jamais renumeroter ni reutiliser un id.
-import { pick } from './util.js?v=202612082306';
+import { pick } from './util.js?v=202612082342';
 
 export const CATS = {
   historia: { label: 'Historia', icon: '🏛️' },
@@ -295,6 +295,96 @@ export function drawReto(country, used = {}) {
   const pool = [...RETOS_CULT[country], ...RETOS_CULT.both];
   const cand = pool.filter(([id]) => !used[id]);
   return pick(cand.length ? cand : pool);
+}
+
+// ------------------------------------------------------------------ carte « Música »
+// Chansons du pays de l'autre, lues dans le lecteur YouTube integre a la carte.
+// Format : [id, titre, artiste, annee (0 = non affichee), id de la video YouTube, dato, 'i' si instrumental]
+// Ids stables : ajouter en fin de bloc, ne jamais renumeroter.
+export const SONGS = {
+  be: [
+    ['mb01', 'Alors on danse', 'Stromae', 2009, 'VHoT4N43jK8', '«Stromae» es «maestro» con las sílabas al revés. Con esta canción fue n.º 1 en media Europa.'],
+    ['mb02', 'Papaoutai', 'Stromae', 2013, 'oiKj0Z_Xnjc', 'El título suena como «Papa, où t’es ?» («Papá, ¿dónde estás?»). El padre de Stromae, ruandés, murió en el genocidio de 1994.'],
+    ['mb03', 'Formidable', 'Stromae', 2013, 'S_xH7noaqTA', 'El videoclip se grabó con cámara oculta en Bruselas: Stromae se hizo el borracho en la parada de tranvía de Louise.'],
+    ['mb04', 'Ne me quitte pas', 'Jacques Brel', 1959, 'oR_SZR_tmxM', 'Brel nació en Schaerbeek, en Bruselas. Es una de las canciones en francés más versionadas del mundo.'],
+    ['mb05', 'Balance ton quoi', 'Angèle', 2018, 'Hi7Rx3En7-k', 'Angèle es de Bruselas y hermana del rapero Roméo Elvis. Esta canción se volvió un himno contra el machismo.'],
+    ['mb06', 'Bruxelles je t’aime', 'Angèle', 2021, 'a79iLjV-HKw', 'Una declaración de amor a su ciudad, que echa de menos cuando está en París. Hasta menciona las tensiones entre flamencos y francófonos.'],
+    ['mb07', 'Pump Up the Jam', 'Technotronic', 1989, '9EcjWd-O4jI', 'Nació en Bélgica en plena ola del «new beat» y llegó al n.º 2 en Estados Unidos.'],
+    ['mb08', 'Ça plane pour moi', 'Plastic Bertrand', 1977, 'Ln31raI2ezY', 'Punk belga que dio la vuelta al mundo. Años después se supo que la voz del disco era la del productor, Lou Deprijck.'],
+    ['mb09', 'Are You With Me', 'Lost Frequencies', 2014, 'VjHMDlAPMUw', 'Lost Frequencies es Felix De Laet, un DJ de Bruselas. Con este tema fue el primer belga n.º 1 en el Reino Unido.'],
+    ['mb10', 'Somebody That I Used to Know', 'Gotye', 2011, '8UVNT4wvIGY', 'Gotye nació en Brujas y creció en Australia. Su nombre artístico viene de «Gauthier», su nombre en francés.'],
+    ['mb11', 'Tombe la neige', 'Adamo', 1963, 'oNLmwz8A9_I', 'Salvatore Adamo nació en Sicilia y creció en Bélgica, donde su padre era minero. Grabó esta canción en varios idiomas, hasta en japonés.'],
+    ['mb12', 'Dominique', 'Sœur Sourire', 1963, 'Un_P5dyRfrY', 'La cantaba una monja belga, Sœur Sourire. Fue n.º 1 en Estados Unidos a finales de 1963.'],
+    ['mb13', 'Mad About You', 'Hooverphonic', 2000, 'xVKGXgHDMvQ', 'Hooverphonic es de Sint-Niklaas, en Flandes. Representó a Bélgica en Eurovisión 2021.'],
+    ['mb14', 'Minor Swing', 'Django Reinhardt', 1937, 'uTlo809EIlo', 'Django nació en Liberchies, Bélgica, en una caravana gitana. Tras un incendio tocaba con solo dos dedos útiles en la mano izquierda.', 'i'],
+    ['mb15', 'Bluesette', 'Toots Thielemans', 1962, 'yKnG_9q4crA', 'Toots nació en los Marolles, el barrio popular de Bruselas. Tocaba la armónica y silbaba a la vez que la guitarra.', 'i'],
+    ['mb16', 'J’aime la vie', 'Sandra Kim', 1986, 'AT3c41gi3B4', 'La única victoria de Bélgica en Eurovisión. Sandra Kim tenía 13 años: sigue siendo la ganadora más joven.'],
+    ['mb17', 'Nah Neh Nah', 'Vaya Con Dios', 1990, '7LUm-E4GPU8', 'Un grupo de Bruselas con nombre en español. La voz es la de Dani Klein.'],
+    ['mb18', 'Tata Yoyo', 'Annie Cordy', 1980, 'rKOup6j8B34', 'Annie Cordy nació en Laeken, en Bruselas. El rey la nombró baronesa.'],
+    ['mb19', 'Bruxelles', 'Jacques Brel', 1962, 'aZlPYZ7onXM', 'Brel canta la Bruselas de 1900 y hasta inventa un verbo: «bruxeller».'],
+    ['mb20', 'Raggamuffin', 'Selah Sue', 2010, '-IunmW3wI5Q', 'Selah Sue creció cerca de Lovaina. Mezcla soul y reggae, y canta en inglés.'],
+    ['mb21', 'Rhythm Inside', 'Loïc Nottet', 2015, '5c_rUBH52C4', 'Con esta canción Bélgica quedó 4.ª en Eurovisión 2015. Loïc tenía 19 años.'],
+    ['mb22', 'Je t’aime', 'Lara Fabian', 1997, 'bVvkcaY5khc', 'Lara Fabian nació en Etterbeek, en Bruselas, de padre belga y madre siciliana.'],
+    ['mb23', 'Santé', 'Stromae', 2021, 'P3QS83ubhHE', 'Un brindis por los que trabajan mientras los demás están de fiesta.'],
+    ['mb24', 'Quand on n’a que l’amour', 'Jacques Brel', 1956, 'Vl3k5cwQ94Y', 'El primer gran éxito de Brel: un himno al amor como única arma.'],
+  ],
+  ve: [
+    ['mv01', 'Caballo viejo', 'Simón Díaz', 1980, 'uotJrjQ6tKw', 'Una de las canciones venezolanas más versionadas. Los Gipsy Kings la metieron en su «Bamboléo».'],
+    ['mv02', 'Alma llanera', 'Orquesta Sinfónica Simón Bolívar · Gustavo Dudamel', 1914, 'oLfWPHZzJdQ', 'Es el «segundo himno» de Venezuela. Nació en 1914 dentro de una zarzuela y se toca para cerrar las fiestas.', 'i'],
+    ['mv03', 'Moliendo café', 'Hugo Blanco', 1961, 'p0x1V4gY8RA', 'Tiene cientos de versiones en todo el mundo. La hinchada de Boca Juniors la canta en la cancha.', 'i'],
+    ['mv04', 'Llorarás', 'Oscar D’León con la Dimensión Latina', 1975, 'gxlB1B9emDc', 'Oscar D’León fue taxista en Caracas antes de la fama. Canta mientras toca el bajo… y baila con él.'],
+    ['mv05', 'Un buen perdedor', 'Franco De Vita', 1984, 'XuCd3Qj6C08', 'Franco De Vita nació en Caracas, hijo de inmigrantes italianos.'],
+    ['mv06', 'Tan enamorados', 'Ricardo Montaner', 1988, 'QTYJkS6bTOQ', 'Montaner nació en Argentina y creció en Maracaibo. Esta balada es la versión de un tema italiano.'],
+    ['mv07', 'Niña bonita', 'Chino & Nacho', 2010, 'Oe1fRwgGu5E', 'El disco de esta canción, «Mi niña bonita», ganó un Latin Grammy en 2010.'],
+    ['mv08', 'Colgando en tus manos', 'Carlos Baute con Marta Sánchez', 2008, 'qExd-3oCTl4', 'Carlos Baute es caraqueño. Este dúo fue n.º 1 en España durante meses.'],
+    ['mv09', 'Me rehúso', 'Danny Ocean', 2016, 'LbKcHy9cav0', 'La escribió al emigrar de Caracas a Miami, pensando en la novia que dejaba atrás.'],
+    ['mv10', 'Feriado', 'Rawayana', 0, 'ASWXB7seEj0', 'Rawayana es de Caracas y llama a su estilo «trippy pop». Ganó un Grammy en 2025.'],
+    ['mv11', 'Mentiras', 'Los Amigos Invisibles', 2009, '6g-qZIktAtc', 'Banda caraqueña de funk y disco. Los descubrió David Byrne, de Talking Heads.'],
+    ['mv12', 'Tiembla', 'Desorden Público', 1994, 'mdhtB668b0E', 'La gran banda de ska de Venezuela, activa desde 1985.'],
+    ['mv13', 'La grey zuliana', 'Ricardo Aguirre', 1968, 'SdAmu7YhQHs', 'Es el himno de la gaita zuliana, la música de la Navidad venezolana. A Ricardo Aguirre lo llaman «el Monumental».'],
+    ['mv14', 'Lo eres todo', 'Guaco', 0, '9K-52HzMJgA', 'Guaco nació en Maracaibo como grupo de gaita y hoy es «la Súper Banda de Venezuela».'],
+    ['mv15', 'Agárrense de las manos', 'José Luis Rodríguez «El Puma»', 0, 'qCRZysxi60Q', 'Su apodo, «El Puma», viene de un personaje que interpretó en una telenovela.'],
+    ['mv16', 'Manantial de corazón', 'Yordano', 1984, '_eK3n4f_2Qs', 'Yordano nació en Roma y creció en Caracas. Su hermano Evio fundó Adrenalina Caribe.'],
+    ['mv17', 'Woman del Callao', 'Un Solo Pueblo', 0, 'A3yR5fxiIoM', 'Es un calipso de El Callao, cuyo carnaval es Patrimonio de la Humanidad. Mezcla español e inglés.'],
+    ['mv18', 'La muerte del Rucio Moro', 'Reynaldo Armas', 0, 'staveuRJdFE', 'Un pasaje llanero que llora a un caballo. A Reynaldo Armas lo llaman «el Cardenal Sabanero».'],
+    ['mv19', 'Una fan enamorada', 'Servando y Florentino', 1997, '0zIt81EicKs', 'Servando y Florentino son hermanos, hijos del cantautor Alí Primera.'],
+    ['mv20', 'Ay, qué noche tan preciosa', 'El cumpleaños venezolano', 0, 'xWD5u5p-vhw', 'En Venezuela se canta entera antes de soplar las velas… y es larga. La compuso Luis Cruz.'],
+    ['mv21', 'Ojos marrones', 'Lasso', 2022, '2BabCBQysrU', 'Lasso es caraqueño. La canción se hizo viral en TikTok en 2022.'],
+    ['mv22', 'Cerro Ávila', 'Ilan Chester', 0, 'zTIo7ROCSp8', 'Le canta a la montaña que separa Caracas del mar. Su nombre indígena es Waraira Repano.'],
+    ['mv23', 'Veneka', 'Rawayana & Akapellah', 2024, 'mjJ8nM_YoYs', 'Le da la vuelta a un insulto contra las venezolanas emigradas y lo vuelve orgullo.'],
+    ['mv24', 'Tonada de luna llena', 'Simón Díaz', 0, 'htszY_XK87A', 'Las tonadas son los cantos de ordeño de los Llanos. Caetano Veloso grabó esta.'],
+    ['mv25', 'María Antonia', 'Gualberto Ibarreto', 0, 'nBTL5ddzuUI', 'Gualberto Ibarreto es la gran voz del oriente venezolano.'],
+    ['mv26', 'Pajarillo verde', 'Cecilia Todd', 0, 'smWN1AahT74', 'Cecilia Todd se acompaña con el cuatro, el instrumento nacional de Venezuela.'],
+    ['mv27', 'Báilame', 'Nacho', 2017, 'a1J44C-PZ3E', 'Nacho es de Lechería. Fue su primer gran éxito en solitario, después de Chino & Nacho.'],
+    ['mv28', 'Me lo merezco', 'Elena Rose', 0, 'vhUUoo1hfs4', 'Elena Rose nació en Miami y creció entre Venezuela y Puerto Rico. Antes escribía éxitos para otros artistas.'],
+  ],
+};
+
+// Mini retos pour ecouter ensemble : [id, texte, 1 si la chanson doit avoir des paroles]. {o} = prenom de l'autre.
+export const MUSIC_TASKS = [
+  ['mt01', 'Escuchen juntos un minuto de la canción y dile a {o} en tres palabras qué te hace sentir.'],
+  ['mt02', 'Baila 30 segundos de esta canción… y saca a bailar a {o}.'],
+  ['mt03', 'Escucha un minuto y luego tararea la melodía sin la música.'],
+  ['mt04', 'Escucha un minuto y adivina de qué habla la canción. {o} te dice si te acercaste.', 1],
+  ['mt05', 'Ponle una nota del 1 al 10 a la canción y defiéndela ante {o}.'],
+  ['mt06', 'Repite una frase del estribillo con tu mejor acento.', 1],
+  ['mt07', 'Pregúntale a {o} qué recuerdo le trae esta canción, y escúchalo hasta el final.'],
+  ['mt08', 'Escucha un minuto con los ojos cerrados y describe el videoclip que te imaginas.'],
+  ['mt09', 'Inventa un paso de baile para esta canción y enséñaselo a {o}.'],
+  ['mt10', '¿En qué momento del día pondrías esta canción? Escúchala un rato y convence a {o}.'],
+  ['mt11', 'Canten juntos el estribillo, aunque sea inventando la letra.', 1],
+  ['mt12', 'Escucha un minuto y nombra tres instrumentos o sonidos que reconozcas.'],
+];
+
+// Tire une chanson de `country` et un mini reto, hors `used` ({id: 1}) si possible.
+export function drawSong(country, used = {}) {
+  const pool = SONGS[country];
+  const cand = pool.filter(([id]) => !used[id]);
+  const [id, t, a, y, yt, fact, inst] = pick(cand.length ? cand : pool);
+  const tasks = MUSIC_TASKS.filter(([, , lyr]) => !(inst && lyr));
+  const free = tasks.filter(([tid]) => !used[tid]);
+  const [tid, task] = pick(free.length ? free : tasks);
+  return { id, tid, task, fact, mus: { id, yt, t, a, y } };
 }
 
 // Bilan par joueur a partir de l'historique permanent ({ id: { qid, by, ok, at, g } }).

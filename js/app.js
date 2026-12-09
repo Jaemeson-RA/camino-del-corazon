@@ -1,21 +1,21 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202612082306';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612082306';
-import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, MINIJUEGOS } from './content.js?v=202612082306';
-import * as R from './rules.js?v=202612082306';
-import * as net from './net.js?v=202612082306';
-import * as sfx from './sfx.js?v=202612082306';
+import { BOARD } from './board-data.js?v=202612082342';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612082342';
+import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, MINIJUEGOS } from './content.js?v=202612082342';
+import * as R from './rules.js?v=202612082342';
+import * as net from './net.js?v=202612082342';
+import * as sfx from './sfx.js?v=202612082342';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
   heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces, useBoard,
-} from './board.js?v=202612082306';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612082306';
-import { QMODES, QBY, MOODS } from './questions.js?v=202612082306';
-import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612082306';
-import { BOARDS } from './boards.js?v=202612082306';
-import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612082306';
-import { mountDice, rollTo, setDice } from './dice.js?v=202612082306';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202612082306';
+} from './board.js?v=202612082342';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612082342';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612082342';
+import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612082342';
+import { BOARDS } from './boards.js?v=202612082342';
+import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612082342';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612082342';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612082342';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
@@ -243,7 +243,7 @@ function renderHUD() {
   clear(lastEl);
   if (last) {
     lastEl.append(h('small', { text: `Última: ${NAME(last.by)} · ${tileLabel(last)}` }),
-      h('div', { class: 'last-a', text: last.photo ? '📸 una foto' : last.a ? `«${last.a}»` : last.vr === 'reto' ? 'reto cumplido' : '' }),
+      h('div', { class: 'last-a', text: last.photo ? '📸 una foto' : last.a ? `«${last.a}»` : last.mus ? `🎵 ${last.mus}` : last.vr === 'reto' ? 'reto cumplido' : '' }),
       h('small', { class: last.ok ? 'ok' : 'ko', text: last.ok ? '✓ acertó' : last.mg ? mgLine(last) : '✗ sin punto' }));
   }
 }
@@ -469,7 +469,7 @@ function bumpChip(k) {
 }
 
 // ------------------------------------------------------------------ cartes
-function cardSize() {
+function cardSize(mus) {
   const vv = window.visualViewport;
   const vw = vv ? vv.width : innerWidth;
   const vh = vv ? vv.height : innerHeight;
@@ -478,16 +478,28 @@ function cardSize() {
   let w = Math.min(420, vw * 0.9);
   let hh = Math.min(w * 1.58, vh * 0.9);
   if (hh < w * 1.25) w = Math.max(Math.min(w, hh / 1.25), Math.min(300, vw * 0.9));
+  // carte « Música » : plus grande pour loger la video ; ecran bas et large = video a gauche, carte a droite
+  let wide = false;
+  if (mus && !kb) {
+    wide = vh < 700 && vw >= vh * 1.4;
+    if (wide) { w = Math.min(860, vw * 0.94); hh = Math.min(480, vh * 0.94); }
+    else {
+      w = Math.min(520, vw * 0.92);
+      hh = Math.min(Math.max(w * 1.5, 560), vh * 0.92);
+      w = Math.min(w, Math.max(300, hh * 0.72));
+    }
+  }
   if (kb) { w = Math.min(560, vw * 0.96); hh = Math.max(120, vh - 10); }
-  return { w, h: hh, kb, x: (vv ? vv.offsetLeft : 0) + (vw - w) / 2, y: (vv ? vv.offsetTop : 0) + (vh - hh) / 2 };
+  return { w, h: hh, kb, wide, x: (vv ? vv.offsetLeft : 0) + (vw - w) / 2, y: (vv ? vv.offsetTop : 0) + (vh - hh) / 2 };
 }
 
 function placeCardFinal() {
   const c = S.card;
   if (!c) return;
-  const z = cardSize();
+  const z = cardSize(c.mus);
   Object.assign(c.flyer.style, { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' });
   c.flyer.classList.toggle('kb', z.kb);
+  c.flyer.classList.toggle('wide', z.wide);
 }
 
 function sourceRect(card) {
@@ -511,17 +523,17 @@ const EASE = 'cubic-bezier(.5,.05,.2,1)';
 
 async function openCard(g, instant) {
   const c = g.card;
-  const z = cardSize();
+  const z = cardSize(!!c.mus);
   const isMeta = c.type === 'meta';
   // le coeur ne s'envole que sur le plateau d'origine ; ailleurs l'arrivee est une dalle comme les autres
   const heart = isMeta && !R.boardOf(g).mirror;
   const back = h('div', { class: 'face back' }, h('div', { class: 'card', id: 'cardBody' }));
   const front = h('div', { class: 'face front' }, h('img', { alt: '', src: heart ? 'assets/stickers/heart.webp' : faceUrl(c.n) }));
   const flip = h('div', { class: 'flip' }, front, back);
-  const flyer = h('div', { class: 'flyer' + (heart ? ' meta' : '') }, flip);
+  const flyer = h('div', { class: 'flyer' + (heart ? ' meta' : '') + (c.mus ? ' mus' : '') + (z.wide ? ' wide' : '') }, flip);
   Object.assign(flyer.style, { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' });
   $('#cardLayer').append(flyer);
-  S.card = { id: c.id, n: c.n, heart, flyer, flip, body: back.firstChild, sig: '', phase: '' };
+  S.card = { id: c.id, n: c.n, heart, flyer, flip, body: back.firstChild, sig: '', phase: '', mus: !!c.mus };
   S.peek = false;
   $('#cardLayer').classList.remove('peek');
   showHole(c.n, true);
@@ -548,6 +560,8 @@ async function closeCard(instant) {
   const c = S.card;
   if (!c) return;
   S.card = null;
+  // la musique s'arrete avec la carte
+  if (c.player) c.player.remove();
   S.peek = false;
   $('#cardLayer').classList.remove('peek');
   hide('menu');
@@ -573,6 +587,26 @@ async function closeCard(instant) {
   else if (!instant) settleTile(c.n);
 }
 
+// Carte « Música » : le lecteur YouTube vit dans un calque a plat pose sur la carte, hors du
+// retournement 3D et hors de #cardBody. Il est cree une seule fois : la chanson continue d'une phase a l'autre.
+function syncMusic(oc, c) {
+  if (!c.mus || oc.player) return;
+  const m = c.mus;
+  const frame = h('iframe', {
+    src: `https://www.youtube-nocookie.com/embed/${m.yt}?rel=0&playsinline=1`,
+    title: m.a ? `${m.t} — ${m.a}` : m.t,
+    referrerpolicy: 'strict-origin-when-cross-origin',
+    allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+    allowfullscreen: '',
+  });
+  oc.player = h('div', { class: 'mus-box' },
+    h('div', { class: 'mus-frame' }, frame),
+    h('div', { class: 'mus-cap' },
+      h('span', { class: 'mus-t' }, h('b', { text: `🎵 ${m.t}` }), h('small', { text: m.y ? `${m.a} · ${m.y}` : m.a })),
+      h('a', { class: 'mus-yt', href: `https://www.youtube.com/watch?v=${m.yt}`, target: '_blank', rel: 'noopener', text: 'YouTube ↗' })));
+  oc.flyer.append(oc.player);
+}
+
 // signature de ce qui change l'affichage (hors indicateur de frappe)
 function sigOf(g) {
   const c = { ...g.card };
@@ -583,6 +617,7 @@ function sigOf(g) {
 async function renderCard(g) {
   const oc = S.card;
   if (!oc || !g.card || oc.id !== g.card.id) return;
+  syncMusic(oc, g.card);
   const sig = sigOf(g);
   if (sig === oc.sig) { tickTyping(); return; }
   const prevPhase = oc.phase;
@@ -610,7 +645,8 @@ async function renderCard(g) {
   clear(oc.body);
   const mq = g.card.qid && QBY[g.card.qid];
   oc.body.className = 'card' + (mq && g.card.phase !== 'mg' ? ' m-' + mq.mood : '')
-    + (isQz(g.card) && g.card.phase !== 'mg' ? ' qz qz-' + g.card.country : '');
+    + (isQz(g.card) && g.card.phase !== 'mg' ? ' qz qz-' + g.card.country : '')
+    + (g.card.mus ? ' mus' : '');
   oc.body.append(...cardView(g));
   oc.body.scrollTop = 0;
   if (g.card.phase === 'result' && prevPhase !== 'result') celebrate(g);
@@ -641,10 +677,11 @@ function cardHead(g) {
   const c = g.card;
   const t = R.boardOf(g).data.tiles[c.n] || {};
   const qz = isQz(c) && c.phase !== 'mg';
-  const land = qz ? COUNTRIES[c.country] : null;
-  const badge = c.type === 'vr' && c.vr ? { text: c.vr === 'verdad' ? 'Verdad' : 'Reto', cls: 'b-vr' } : TYPE_BADGE[c.type] || { text: '', cls: '' };
-  // l'intitule de la case n'est repete en titre que s'il differe de la question
-  const sameAsQ = ['sincero', 'foto', 'back2'].includes(c.type) && c.phase !== 'mg';
+  const land = qz || c.mus ? COUNTRIES[c.country] : null;
+  const badge = c.mus ? { text: 'Música', cls: 'b-musica' }
+    : c.type === 'vr' && c.vr ? { text: c.vr === 'verdad' ? 'Verdad' : 'Reto', cls: 'b-vr' } : TYPE_BADGE[c.type] || { text: '', cls: '' };
+  // l'intitule de la case n'est repete en titre que s'il differe de la question (carte musique : le titre est sous la video)
+  const sameAsQ = !!c.mus || (['sincero', 'foto', 'back2'].includes(c.type) && c.phase !== 'mg');
   const mq = c.phase !== 'mg' && c.qid ? QBY[c.qid] : null;
   const mood = !mq ? null : mq.fr ? { icon: '🥐', name: `Nivel ${mq.lvl}` } : MOODS[mq.mood];
   return h('div', { class: 'card-head' },
@@ -758,7 +795,7 @@ function questionBlock(g) {
   }
   if (c.type === 'vr') {
     return h('div', { class: 'card-q' },
-      h('small', { text: c.author ? `✍️ Pregunta escrita por ${NAME(c.author)} en la partida anterior` : c.vr === 'reto' ? (isL ? 'Tu reto:' : `El reto de ${L}:`) : (isL ? 'Responde con la verdad:' : `${L} tiene que responder con la verdad:`) }),
+      h('small', { text: c.author ? `✍️ Pregunta escrita por ${NAME(c.author)} en la partida anterior` : c.mus ? (isL ? 'Tu reto musical:' : `El reto musical de ${L}:`) : c.vr === 'reto' ? (isL ? 'Tu reto:' : `El reto de ${L}:`) : (isL ? 'Responde con la verdad:' : `${L} tiene que responder con la verdad:`) }),
       h('p', { class: 'q', text: c.q }));
   }
   if (c.type === 'libre') {
@@ -878,6 +915,13 @@ function cardView(g) {
           main.append(preview, file);
           foot.append(take, send);
         } else main.append(waitLine(`${L} se está sacando una foto… 🤪`));
+      } else if (c.mus) {
+        // carte musique : pas de texte a ecrire, chacun lance la video sur son ecran
+        if (isL) {
+          main.append(h('p', { class: 'lead', text: 'Pon la canción ▶, cumple el reto y confírmalo:' }));
+          foot.append(actBtn('💪 ¡Hecho!', (x) => R.answer(x, me, { text: '' })));
+        } else main.append(waitLine(`Pon tú también la canción ▶ y mira bien a ${L}… 👀`));
+        if (c.fact) main.append(h('p', { class: 'qz-fact mus-fact', text: `💡 ${c.fact}` }));
       } else if (c.vr === 'reto') {
         if (isL) {
           const ta = textBox('Un comentario (opcional)…');
@@ -1261,6 +1305,7 @@ function showHistory() {
     const item = h('div', { class: 'hist-item' },
       h('div', { class: 'hist-top' }, h('span', { class: `tok tok-${l.by}`, text: l.by }), h('b', { text: qz ? `${tileLabel(l)} · ${(COUNTRIES[l.country] || {}).name || ''}` : tileLabel(l) }), h('span', { class: 'pts', text: pts || '—' })),
       l.q && l.q !== tileLabel(l) ? h('div', { class: 'hist-q', text: l.q }) : null,
+      l.mus ? h('div', { class: 'hist-a', text: `🎵 ${l.mus}` }) : null,
       l.a ? h('div', { class: 'hist-a', text: `«${l.a}»` }) : null,
       (fr || (qz && !l.ok && !l.skip)) && l.fa ? h('div', { class: 'fr-ans', text: l.fa }) : null,
       qz && !l.skip && l.fact ? h('div', { class: 'qz-fact', text: `💡 ${l.fact}` }) : null,

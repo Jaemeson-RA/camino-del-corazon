@@ -130,6 +130,7 @@ export const RULES_VIAJE = [
   ['🤫', 'Tu pareja ve la respuesta correcta y un dato curioso mientras eliges. ¡Prohibido soplar!'],
   ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
   ['🎭', '«Reto viajero»: un mini reto con el país del otro. «Pregunta libre»: tu pareja te pregunta lo que quiera.'],
+  ['🎵', '«Música»: suena una canción del país del otro, con un mini reto para escucharla, bailarla o cantarla juntos.'],
   ['⛈️', '«Tormenta»: retrocedes 2 casillas y respondes donde caigas.'],
   ['🤝', 'Si los dos coinciden en la misma casilla, a mitad del océano o donde sea: +1 punto para cada uno.'],
   ['🔄', '«Otra pregunta»: una vez por partida. Las preguntas falladas vuelven a salir en las próximas partidas.'],
