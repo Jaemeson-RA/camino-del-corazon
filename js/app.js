@@ -1,21 +1,21 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202612082231';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612082231';
-import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, MINIJUEGOS } from './content.js?v=202612082231';
-import * as R from './rules.js?v=202612082231';
-import * as net from './net.js?v=202612082231';
-import * as sfx from './sfx.js?v=202612082231';
+import { BOARD } from './board-data.js?v=202612082306';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612082306';
+import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, MINIJUEGOS } from './content.js?v=202612082306';
+import * as R from './rules.js?v=202612082306';
+import * as net from './net.js?v=202612082306';
+import * as sfx from './sfx.js?v=202612082306';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
   heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces, useBoard,
-} from './board.js?v=202612082231';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612082231';
-import { QMODES, QBY, MOODS } from './questions.js?v=202612082231';
-import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612082231';
-import { BOARDS } from './boards.js?v=202612082231';
-import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612082231';
-import { mountDice, rollTo, setDice } from './dice.js?v=202612082231';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202612082231';
+} from './board.js?v=202612082306';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612082306';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612082306';
+import { FR, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612082306';
+import { BOARDS } from './boards.js?v=202612082306';
+import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612082306';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612082306';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612082306';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
@@ -35,7 +35,7 @@ let frLobby = null;
 // plateau « De Bruselas a Caracas » : quiz de culture, chacun voyage vers le pays de l'autre
 const isQz = (c) => !!c && c.type === 'quiz';
 const isViaje = (g) => !!g && R.boardOf(g).id === 'viaje';
-const oneDie = (g) => !!g && R.boardOf(g).dice === 1;
+const oneDie = (g) => R.diceOf(g) === 1;
 /** Pays que le joueur decouvre (celui de l'autre) : c'est aussi sa destination. */
 const landOf = (k) => COUNTRIES[LEARNS[k]];
 let qzLobby = null;
@@ -136,7 +136,7 @@ function mountUI() {
     h('div', { class: 'players' }, chip('A'), chip('J')),
     h('div', { class: 'turn', id: 'turn', text: '' }),
     h('div', { class: 'tray', id: 'tray' }),
-    h('button', { class: 'btn roll', id: 'roll', disabled: true, onclick: doRoll }, h('span', { text: '🎲' }), h('span', { id: 'rollTxt', text: 'Lanzar los dados' })),
+    h('button', { class: 'btn roll', id: 'roll', disabled: true, onclick: doRoll }, h('span', { text: '🎲' }), h('span', { id: 'rollTxt', text: 'Lanzar el dado' })),
     h('div', { class: 'last', id: 'last' }),
     h('div', { class: 'tools' },
       h('button', { class: 'tool', id: 'tFull', title: 'Pantalla completa', onclick: () => goFullscreen(), text: '⛶', hidden: true }),
@@ -148,12 +148,13 @@ function mountUI() {
   // barre repliable (telephone a l'horizontale) : poignee + de quoi lancer les des quand elle est fermee.
   // Ces deux boutons sont fixes, hors de la zone qui defile : ils restent atteignables meme si la barre coulisse.
   const panelTab = h('button', { class: 'pn-tab', id: 'panelTab', onclick: () => setPanelOff(!document.body.classList.contains('panel-off')) });
-  const miniRoll = h('button', { class: 'pn-roll', id: 'miniRoll', disabled: true, title: 'Lanzar los dados', 'aria-label': 'Lanzar los dados', onclick: doRoll, text: '🎲' });
+  const miniRoll = h('button', { class: 'pn-roll', id: 'miniRoll', disabled: true, title: 'Lanzar el dado', 'aria-label': 'Lanzar el dado', onclick: doRoll, text: '🎲' });
   app.append(stage, panel, panelTab, miniRoll);
   setPanelOff(load('panelOff') === '1', false);
   mountPanelSwipe(panel);
   mountBoard(boardHost);
   dice = mountDice($('#tray'));
+  applyDice(null);
   // meme plateau qu'a la derniere visite, en attendant l'etat de la salle
   if (load('lastBoard') === 'viaje') applyBoard({ board: 'viaje' });
   // couche des cartes
@@ -323,17 +324,24 @@ async function syncTiles(g) {
   try { setTileFaces(await prepareFaces(g)); } catch (e) { console.warn('dalles', e); }
 }
 
+/** Nombre de des de la partie : un de affiche ou deux, et intitules des boutons. */
+function applyDice(g) {
+  const one = R.diceOf(g) === 1;
+  const txt = one ? 'Lanzar el dado' : 'Lanzar los dados';
+  $('#tray').classList.toggle('one', one);
+  if (one) delete $('#tray').dataset.sum;
+  $('#rollTxt').textContent = txt;
+  const mini = $('#miniRoll');
+  if (mini) { mini.title = txt; mini.setAttribute('aria-label', txt); }
+}
+
 /** Le plateau de la partie : image, dalles, nombre de des et intitules du panneau. */
 function applyBoard(g) {
   const B = R.boardOf(g);
   const changed = useBoard(B.id);
-  const txt = B.dice === 1 ? 'Lanzar el dado' : 'Lanzar los dados';
   document.body.dataset.board = B.id;
-  $('#tray').classList.toggle('one', B.dice === 1);
-  $('#rollTxt').textContent = txt;
+  applyDice(g);
   $('#brandName').textContent = B.name;
-  const mini = $('#miniRoll');
-  if (mini) { mini.title = txt; mini.setAttribute('aria-label', txt); }
   if (!changed) return;
   store('lastBoard', B.id);
   S.qsig = null;
@@ -354,6 +362,11 @@ async function transition(prev, g) {
     if (g.card) { await openCard(g, true); renderCard(g); }
     afterState(prev, g);
     return;
+  }
+  // nombre de des change en cours de partie (menu)
+  if (R.diceOf(prev) !== R.diceOf(g)) {
+    applyDice(g);
+    toast(R.diceOf(g) === 1 ? '🎲 Ahora se juega con un solo dado' : '🎲🎲 Ahora se juega con dos dados', 2400);
   }
   await syncTiles(g);
   // 1. la carte precedente se referme
@@ -715,6 +728,7 @@ function qzKey(c) {
 function qzReveal(c) {
   const row = (cls, mark, text) => h('div', { class: `qz-opt ${cls}` }, h('i', { text: mark }), h('span', { text }));
   return h('div', { class: 'qz-reveal' },
+    c.nose ? h('p', { class: 'qz-nose-l', text: `🤷 ${NAME(c.by)} no lo sabía` }) : null,
     c.pick != null && c.pick !== c.ci ? row('bad', '✗', c.opts[c.pick] || '') : null,
     row('good', '✓', c.opts[c.ci] || ''),
     c.fact ? h('p', { class: 'qz-fact', text: `💡 ${c.fact}` }) : null);
@@ -808,9 +822,15 @@ function cardView(g) {
             box.append(b);
           });
           main.append(box);
-          // les trois options d'abord, « otra pregunta » ensuite
+          // sous les trois options : « no lo sé » (la reponse s'affiche, sans point) et « otra pregunta »
+          const extra = h('div', { class: 'qz-extra' },
+            h('button', {
+              class: 'qz-nose', title: 'Ver la respuesta (sin punto)',
+              onclick: (e) => { e.currentTarget.disabled = true; sfx.unlock(); net.act((x) => R.answer(x, me, { nose: true })); },
+            }, h('span', { text: '🤷' }), h('span', { text: 'No lo sé' })));
           const rr = main.querySelector('.reroll');
-          if (rr) main.append(rr);
+          if (rr) extra.append(rr);
+          main.append(extra);
         } else {
           main.append(qzKey(c), h('p', { class: 'note', text: 'Solo tú ves la respuesta 🤫 ¡No le soples!' }), waitLine(`${L} está eligiendo…`));
         }
@@ -1073,6 +1093,8 @@ function showLobby() {
   let frlvl = Math.min(FR_MAX, Math.max(1, Number(load('frlvl')) || 1));
   let board = g ? R.boardId(g) : (load('board') || 'corazon');
   if (!BOARDS[board]) board = 'corazon';
+  // un seul de par defaut ; le choix suit la partie en cours, sinon le dernier choix de cet appareil
+  let nd = g && g.nd ? R.diceOf(g) : (load('nd') === '2' ? 2 : 1);
   const qhint = h('p', { class: 'note qhint' });
   const qgrid = h('div', { class: 'qmodes' });
   // mode francais : niveau du cours (cumulatif) et rappel de l'historique
@@ -1125,7 +1147,7 @@ function showLobby() {
     }
   };
   const vjBox = h('div', { class: 'vj-box' },
-    h('p', { class: 'note', text: `${NAME('A')} viaja de Caracas a Bruselas y responde sobre Bélgica; ${NAME('J')} viaja de Bruselas a Caracas y responde sobre Venezuela. Un solo dado.` }),
+    h('p', { class: 'note', text: `${NAME('A')} viaja de Caracas a Bruselas y responde sobre Bélgica; ${NAME('J')} viaja de Bruselas a Caracas y responde sobre Venezuela.` }),
     vjStats,
     h('button', { class: 'fr-link', text: '🌍 Ver lo que aprendimos', onclick: () => showQuizHist() }));
   qzLobby = drawVj;
@@ -1154,6 +1176,8 @@ function showLobby() {
     seg([['A', NAME('A')], ['rand', 'Al azar 🎲'], ['J', NAME('J')]], () => first, (v) => { first = v; }),
     h('label', { text: '¿Cuándo termina?' }),
     seg([['both', 'Cuando los dos llegan'], ['first', 'Cuando llega el primero']], () => endMode, (v) => { endMode = v; }),
+    h('label', { text: '¿Cuántos dados?' }),
+    h('div', { class: 'nd-seg' }, seg([[1, 'Un dado 🎲'], [2, 'Dos dados 🎲🎲']], () => nd, (v) => { nd = v; store('nd', String(v)); })),
     qBox, vjBox,
     h('button', {
       class: 'btn big', text: '¡Empezar! 💘', onclick: async (e) => {
@@ -1161,7 +1185,7 @@ function showLobby() {
         sfx.unlock();
         const f = first === 'rand' ? (Math.random() < 0.5 ? 'A' : 'J') : first;
         if (S.game && S.game.log.length) await net.archive(S.game);
-        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode, frlvl, frhist: S.frHist, board, qzhist: S.qzHist }));
+        await net.writeGame(R.newGame(S.game, { endMode, first: f, qmode, frlvl, frhist: S.frHist, board, qzhist: S.qzHist, nd }));
         S.lobbyForced = false;
         hide('lobby');
         hide('end');
@@ -1452,6 +1476,12 @@ function showMenu() {
     opt(sfx.isMuted() ? '🔊' : '🔇', sfx.isMuted() ? 'Activar el sonido' : 'Silenciar', null, go(toggleSound)),
     opt('🔗', `Enviar su enlace a ${NAME(o)}`, null, copy),
     opt('👤', `Soy ${S.me ? NAME(S.me) : '…'}`, 'Cambiar de jugador en este aparato', go(showWho)));
+  if (g && g.status === 'playing') {
+    const n = R.diceOf(g) === 1 ? 2 : 1;
+    list.append(opt('🎲', n === 2 ? 'Jugar con dos dados' : 'Jugar con un solo dado',
+      n === 2 ? 'Ahora: un dado · con dos se avanza más rápido' : 'Ahora: dos dados · con uno se avanza más despacio',
+      go(() => net.act((x) => R.setDice(x, n)))));
+  }
 
   if (S.me === 'J') {
     list.append(h('div', { class: 'opt-sec' }, h('span', { text: 'Opciones de Jaemeson' })));

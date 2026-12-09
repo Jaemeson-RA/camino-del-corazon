@@ -3,7 +3,7 @@
 // Format : [id, categorie, question, [bonne reponse, fausse, fausse], dato]
 // Les ids sont stables (historique Firebase « -quiz ») : ajouter en fin de bloc,
 // ne jamais renumeroter ni reutiliser un id.
-import { pick } from './util.js?v=202612082231';
+import { pick } from './util.js?v=202612082306';
 
 export const CATS = {
   historia: { label: 'Historia', icon: '🏛️' },

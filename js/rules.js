@@ -1,14 +1,14 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612082231';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082231';
-import { uid, rint, pick, plain } from './util.js?v=202612082231';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082231';
-import { boardOf, lastOf, physOf } from './boards.js?v=202612082231';
-import { LEARNS, drawQuiz, quizFields, drawReto, quizStats } from './quiz.js?v=202612082231';
+import { BOARD } from './board-data.js?v=202612082306';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612082306';
+import { uid, rint, pick, plain } from './util.js?v=202612082306';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612082306';
+import { boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612082306';
+import { LEARNS, drawQuiz, quizFields, drawReto, quizStats } from './quiz.js?v=202612082306';
 
-export { boardOf, lastOf, physOf, boardId } from './boards.js?v=202612082231';
+export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612082306';
 export const LAST = BOARD.tiles.length - 1; // case META du plateau d'origine
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -49,7 +49,7 @@ export function norm(g0) {
   return g;
 }
 
-export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null, board = 'corazon', qzhist = null } = {}) {
+export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas', frlvl = 1, frhist = null, board = 'corazon', qzhist = null, nd = 1 } = {}) {
   const p = norm(prev) || {};
   const viaje = board === 'viaje';
   // questions des dalles : tirees une fois pour la partie (meme tirage sur les deux telephones)
@@ -74,6 +74,7 @@ export function newGame(prev, { endMode = 'both', first = 'A', qmode = 'nuevas',
     pos: { A: 0, J: 0 }, score: { A: 0, J: 0 }, done: { A: false, J: false },
     log: [], usedVR: {}, usedDeck: {}, deck, newq: {}, n: 0,
     qmode: viaje ? 'quiz' : qmode, qs: set.qs, qseen: set.seen,
+    nd: Number(nd) === 2 ? 2 : 1,
     ...(viaje ? { board: 'viaje', qzseen } : {}),
     ...(qmode === 'frances' && !viaje ? { frlvl: Number(frlvl) || 1 } : {}),
   };
@@ -169,10 +170,20 @@ export function reroll(g0, me) {
   return bump(g);
 }
 
+/** Change le nombre de des en cours de partie (menu). */
+export function setDice(g0, n) {
+  const g = norm(g0);
+  if (!g || g.status !== 'playing') return null;
+  const nd = Number(n) === 2 ? 2 : 1;
+  if (diceOf(g) === nd) return null;
+  g.nd = nd;
+  return bump(g);
+}
+
 export function roll(g0, me, d1, d2) {
   const g = norm(g0);
   if (!g || g.status !== 'playing' || g.turn !== me || g.card || g.done[me]) return null;
-  if (boardOf(g).dice === 1) d2 = 0; // plateau a un seul de
+  if (diceOf(g) === 1) d2 = 0; // partie a un seul de
   const last = lastOf(g);
   const from = g.pos[me];
   const to = Math.min(last, from + d1 + d2);
@@ -224,12 +235,22 @@ export function ask(g0, me, text) {
   return bump(g);
 }
 
-export function answer(g0, me, { text = '', photo = '', knew = null, pick: choice = null } = {}) {
+export function answer(g0, me, { text = '', photo = '', knew = null, pick: choice = null, nose = false } = {}) {
   const g = norm(g0);
   const c = g && g.card;
   if (!c || c.phase !== 'answer' || c.by !== me) return null;
   // quiz : le verdict est immediat (pas de juge), le rattrapage par minijeu reste possible
   if (c.type === 'quiz') {
+    // « No lo sé » : pas de choix au hasard, la bonne reponse s'affiche pour les deux (sans point)
+    if (nose) {
+      delete c.pick;
+      c.nose = 1;
+      c.answer = 'No lo sé';
+      c.ok = false;
+      c.phase = 'rescue';
+      delete c.typing;
+      return bump(g);
+    }
     const i = Number(choice);
     if (choice == null || !Number.isInteger(i) || i < 0 || i >= c.opts.length) return null;
     c.pick = i;

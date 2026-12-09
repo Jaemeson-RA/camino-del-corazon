@@ -1,9 +1,9 @@
 // Faces des dalles dont la question a change : la dalle vierge
 // (assets/tiles/blank_NN.webp) + la nouvelle etiquette ecrite comme sur Canva
 // (Quicksand 700, couleur du texte d'origine, centre, taille ajustee).
-import { TILE_TEXT } from './tile-text.js?v=202612082231';
-import { QTILES, tileQ, isVariant } from './questions.js?v=202612082231';
-import { boardOf } from './boards.js?v=202612082231';
+import { TILE_TEXT } from './tile-text.js?v=202612082306';
+import { QTILES, tileQ, isVariant } from './questions.js?v=202612082306';
+import { boardOf } from './boards.js?v=202612082306';
 
 const pad = (n) => String(n).padStart(2, '0');
 const SC = 2; // rendu en 2x : la carte agrandie reste nette

@@ -114,7 +114,7 @@ export const TYPE_BADGE = {
 };
 
 export const RULES = [
-  ['🎲', 'Por turnos, cada uno lanza los dos dados y avanza su ficha siguiendo las flechas, en el sentido de las agujas del reloj, desde «Inicio» hasta el corazón.'],
+  ['🎲', 'Por turnos, cada uno lanza el dado y avanza su ficha siguiendo las flechas, en el sentido de las agujas del reloj, desde «Inicio» hasta el corazón. Un dado o dos: se elige al empezar la partida, o en el menú ☰.'],
   ['💬', 'La casilla donde caes se da vuelta: respondes a su pregunta. En las casillas de gustos, tienes que adivinar la respuesta de tu pareja.'],
   ['✅', 'Tu pareja confirma si acertaste (o si tu respuesta le convence): +1 punto.'],
   ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego al azar: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],
@@ -125,7 +125,7 @@ export const RULES = [
 
 // Plateau « De Bruselas a Caracas »
 export const RULES_VIAJE = [
-  ['✈️', 'Viajes cruzados: Jaeme sale de Bruselas rumbo a Caracas y Ale sale de Caracas rumbo a Bruselas. Por turnos, cada uno lanza un solo dado.'],
+  ['✈️', 'Viajes cruzados: Jaeme sale de Bruselas rumbo a Caracas y Ale sale de Caracas rumbo a Bruselas. Por turnos, cada uno lanza el dado.'],
   ['🧠', 'En cada casilla te toca una pregunta sobre el país del otro, con tres opciones. Si aciertas: +1 punto.'],
   ['🤫', 'Tu pareja ve la respuesta correcta y un dato curioso mientras eliges. ¡Prohibido soplar!'],
   ['🎮', 'Si fallas, tu pareja puede proponerte un minijuego: si ganas, recuperas el punto; si pierdes, tu pareja gana 3 puntos.'],

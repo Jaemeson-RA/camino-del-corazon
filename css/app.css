@@ -778,6 +778,13 @@ button.qz-opt.picked { opacity: 1; border-color: #2a7fb8; background: #e6f3fa; }
 .qz-opt i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e6f3fa; color: #1f5f86; font-style: normal; font-size: 13px; }
 .qz-opt span { flex: 1; overflow-wrap: anywhere; }
 .qz-reveal { display: flex; flex-direction: column; gap: 6px; }
+.qz-extra { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.qz-extra .reroll, .qz-extra .qz-nose { padding: 5px 12px 5px 9px; font-size: 13px; }
+.qz-extra .reroll small { display: none; }
+.qz-nose { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border: 1.5px solid var(--stroke); border-radius: 99px; background: rgba(255, 255, 255, .75); color: var(--ink); font: 700 13.5px 'Quicksand', sans-serif; cursor: pointer; transition: transform .15s, background .2s; }
+.qz-nose:hover { background: #fff; }
+.qz-nose:active { transform: scale(.95); }
+.qz-nose-l { margin: 0; text-align: center; font-size: 14px; font-weight: 700; color: var(--soft); }
 .qz-opt.good { border-color: #9fd3ad; background: #eefaf1; color: #1f6b35; }
 .qz-opt.good i { background: #3fae5a; color: #fff; }
 .qz-opt.bad { border-color: #f3b8b0; background: #fff3f1; color: #a8402f; }
