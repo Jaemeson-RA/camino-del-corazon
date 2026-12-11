@@ -1,20 +1,36 @@
 {
+ "id": "./",
  "name": "Camino del Corazón",
  "short_name": "Corazón",
  "lang": "es",
+ "description": "Nuestro juego de mesa de pareja: avanza hasta el corazón respondiendo con sinceridad.",
+ "start_url": "./",
+ "scope": "./",
  "display": "standalone",
+ "orientation": "any",
  "background_color": "#ffe3dd",
  "theme_color": "#ffe3dd",
+ "categories": [
+  "games"
+ ],
  "icons": [
   {
    "src": "assets/icon-192.png",
    "sizes": "192x192",
-   "type": "image/png"
+   "type": "image/png",
+   "purpose": "any"
   },
   {
    "src": "assets/icon-512.png",
    "sizes": "512x512",
-   "type": "image/png"
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
   }
  ]
 }

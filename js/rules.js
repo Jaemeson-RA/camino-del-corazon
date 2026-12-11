@@ -1,15 +1,15 @@
 // Regles du jeu : fonctions pures (etat -> nouvel etat) utilisees dans les
 // transactions Firebase. Chaque action renvoie le nouvel etat, ou null si
 // l'action n'est pas permise (la transaction est alors abandonnee).
-import { BOARD } from './board-data.js?v=202612090035';
-import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612090035';
-import { uid, rint, pick, plain } from './util.js?v=202612090035';
-import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612090035';
-import { BOARDS, boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612090035';
-import { LEARNS, drawQuiz, quizFields, drawReto, drawSong, quizStats } from './quiz.js?v=202612090035';
-import { FRBY, drawClase, rerollFrances, drawDefi, drawFauxAmi, CHANSONS_FR, ECOUTES } from './frances.js?v=202612090035';
+import { BOARD } from './board-data.js?v=202612111531';
+import { VERDADES, RETOS, PALABRAS, other, fill } from './content.js?v=202612111531';
+import { uid, rint, pick, plain } from './util.js?v=202612111531';
+import { drawSet, markSeen, tileQ, rerollQ } from './questions.js?v=202612111531';
+import { BOARDS, boardOf, lastOf, physOf, diceOf } from './boards.js?v=202612111531';
+import { LEARNS, drawQuiz, quizFields, drawReto, drawSong, quizStats } from './quiz.js?v=202612111531';
+import { FRBY, drawClase, rerollFrances, drawDefi, drawFauxAmi, CHANSONS_FR, ECOUTES } from './frances.js?v=202612111531';
 
-export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612090035';
+export { boardOf, lastOf, physOf, boardId, diceOf } from './boards.js?v=202612111531';
 export const LAST = BOARD.tiles.length - 1; // case META du plateau d'origine
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : v && typeof v === 'object' ? Object.values(v) : []);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -348,7 +348,25 @@ export function rescue(g0, me, yes, type) {
     c.pts = {};
     return bump(g);
   }
-  g.mg = initMG(type, c.by, me);
+  // l'autre joueur PROPOSE : le minijeu ne demarre que si celui qui a rate l'accepte (mgReply)
+  c.mgType = MG_TYPES.includes(type) ? type : MG_TYPES[0];
+  c.mgBy = me;
+  c.phase = 'mginv';
+  return bump(g);
+}
+
+/** Celui qui doit recuperer le point accepte ou refuse le minijeu propose. */
+export function mgReply(g0, me, accept) {
+  const g = norm(g0);
+  const c = g && g.card;
+  if (!c || c.phase !== 'mginv' || c.by !== me) return null;
+  if (!accept) {
+    c.phase = 'result';
+    c.pts = {};
+    c.mgNo = true;
+    return bump(g);
+  }
+  g.mg = initMG(c.mgType || MG_TYPES[0], c.by, c.mgBy || other(c.by));
   c.phase = 'mg';
   return bump(g);
 }

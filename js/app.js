@@ -1,21 +1,21 @@
 // Chef d'orchestre : ecrans, HUD, cartes retournees, enchainement des animations.
-import { BOARD } from './board-data.js?v=202612090035';
-import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612090035';
-import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, RULES_CLASE, MINIJUEGOS } from './content.js?v=202612090035';
-import * as R from './rules.js?v=202612090035';
-import * as net from './net.js?v=202612090035';
-import * as sfx from './sfx.js?v=202612090035';
+import { BOARD } from './board-data.js?v=202612111531';
+import { h, $, $$, sleep, clear, uid, rint } from './util.js?v=202612111531';
+import { PLAYERS, other, TYPE_BADGE, RULES, RULES_VIAJE, RULES_CLASE, MINIJUEGOS } from './content.js?v=202612111531';
+import * as R from './rules.js?v=202612111531';
+import * as net from './net.js?v=202612111531';
+import * as sfx from './sfx.js?v=202612111531';
 import {
   mountBoard, placePawns, movePawn, pawnBurst, tileRect, showHole, settleTile, highlightTile,
   heartBeatBig, followPawn, setZoom, isSmall, toggleZoom, isZoomed, setTileFaces, useBoard,
-} from './board.js?v=202612090035';
-import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612090035';
-import { QMODES, QBY, MOODS } from './questions.js?v=202612090035';
-import { FR, FR_CATS, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612090035';
-import { BOARDS } from './boards.js?v=202612090035';
-import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612090035';
-import { mountDice, rollTo, setDice } from './dice.js?v=202612090035';
-import { renderMG, roulette, mgSummary } from './minigames.js?v=202612090035';
+} from './board.js?v=202612111531';
+import { prepareFaces, faceUrl, setSig } from './tilefaces.js?v=202612111531';
+import { QMODES, QBY, MOODS } from './questions.js?v=202612111531';
+import { FR, FR_CATS, FR_LEARNER, FR_LEVELS, FR_MAX, frStats } from './frances.js?v=202612111531';
+import { BOARDS } from './boards.js?v=202612111531';
+import { CATS, COUNTRIES, LEARNS, QUIZ, quizStats } from './quiz.js?v=202612111531';
+import { mountDice, rollTo, setDice } from './dice.js?v=202612111531';
+import { renderMG, roulette, mgSummary } from './minigames.js?v=202612111531';
 
 const S = {
   roomKey: '', me: '', room: null, game: null, presence: {},
@@ -59,6 +59,22 @@ function writeHash() {
 }
 export function shareLink(k) {
   return `${location.origin}${location.pathname}#s=${S.roomKey}&p=${k}`;
+}
+
+// ------------------------------------------------------------------ appli installable (PWA / APK)
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installEv = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; });
+addEventListener('appinstalled', () => { installEv = null; });
+
+/** Enlace colado (« …#s=<clave>&p=A ») -> { s, p }, o null si no vale. */
+function parseLink(text) {
+  const t = String(text || '').trim();
+  const i = t.indexOf('#');
+  if (i < 0) return null;
+  const q = new URLSearchParams(t.slice(i + 1));
+  const s = q.get('s') || '', p = q.get('p') || '';
+  return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? { s, p: /^[AJ]$/.test(p) ? p : '' } : null;
 }
 
 // ------------------------------------------------------------------ demarrage
@@ -273,6 +289,7 @@ function phaseLine(g) {
     case 'vr': return `${L} elige verdad o reto…`;
     case 'judge': return isFr(c) ? (frExam(c) ? `${O} corrige el examen…` : `${O} decide si fue buen profe…`) : `${O} decide si vale…`;
     case 'rescue': return `${O} decide si propone un minijuego…`;
+    case 'mginv': return `${L} decide si acepta el minijuego de ${NAME(c.mgBy)}…`;
     case 'mg': return '¡Minijuego!';
     case 'back2': return isClase(g) ? `${L} cayó en un «faux ami»` : `${L} retrocede 2 casillas`;
     case 'meta': return isViaje(g) ? `¡${L} llegó a ${landOf(c.by).city}!` : isClase(g) ? `¡${L} terminó la clase!` : `¡${L} llegó al corazón!`;
@@ -654,6 +671,8 @@ async function renderCard(g) {
   oc.body.scrollTop = 0;
   if (g.card.phase === 'result' && prevPhase !== 'result') celebrate(g);
   if (g.card.phase === 'rescue' && prevPhase !== 'rescue') { sfx.play('bad'); sfx.buzz([20, 60, 20]); }
+  // invitation a un minijeu : un signal pour celui qui doit repondre
+  if (g.card.phase === 'mginv' && prevPhase !== 'mginv' && S.me === g.card.by) { sfx.play('notify'); sfx.buzz([30, 50, 30]); }
   const ta = oc.body.querySelector('textarea, input.inp');
   if (ta && !matchMedia('(pointer: coarse)').matches) setTimeout(() => ta.focus(), 50);
 }
@@ -779,41 +798,71 @@ function qzReveal(c) {
     c.fact ? h('p', { class: 'qz-fact', text: `💡 ${c.fact}` }) : null);
 }
 
+/**
+ * Qui pose la question, qui repond : [joueur, verbe a la 3e personne, verbe a la 2e personne], dans l'ordre
+ * « celui qui pose ➜ celui qui repond ». Pas de bandeau pour les retos et la musique (un seul acteur).
+ */
+function rolesOf(g) {
+  const c = g.card, L = c.by, O = other(c.by);
+  if (c.mus || c.vr === 'reto') return null;
+  if (c.type === 'frances') {
+    return frExam(c)
+      ? [[O, 'corrige', 'corriges'], [L, 'responde', 'respondes']]
+      : [[L, 'pregunta', 'preguntas'], [O, 'responde', 'respondes']];
+  }
+  if (c.type === 'adivina') return [[O, 'tiene la respuesta', 'tienes la respuesta'], [L, 'adivina', 'adivinas']];
+  if (c.type === 'foto') return [[O, 'pide una foto', 'pides una foto'], [L, 'la hace', 'la haces']];
+  return [[O, 'pregunta', 'preguntas'], [L, 'responde', 'respondes']];
+}
+
+/** Deux pions et une fleche : « Tú preguntas ➜ Jaemeson responde », vu depuis celui qui regarde. */
+function rolesStrip(g) {
+  const r = rolesOf(g);
+  if (!r) return null;
+  const chip = ([k, v3, v2]) => h('div', { class: `role role-${k}${k === S.me ? ' me' : ''}` },
+    h('span', { class: `tok tok-${k}`, text: k }),
+    h('div', { class: 'role-t' }, h('b', { text: k === S.me ? 'Tú' : NAME(k) }), h('span', { text: k === S.me ? v2 : v3 })));
+  return h('div', { class: 'roles' }, chip(r[0]), h('span', { class: 'role-arrow', text: '➜' }), chip(r[1]));
+}
+
+/** Met les prenoms en gras ; le sien est suivi de « (tú) » pour qu'on sache de qui on parle. */
+function nameify(text) {
+  const re = new RegExp(`(${Object.values(PLAYERS).map((p) => p.name).join('|')})`);
+  return String(text).split(re).map((part) => {
+    const k = Object.keys(PLAYERS).find((x) => PLAYERS[x].name === part);
+    return k ? h('b', { class: `nm${k === S.me ? ' me' : ''}`, text: k === S.me ? `${part} (tú)` : part }) : part;
+  });
+}
+
 function questionBlock(g) {
   const c = g.card;
   const isL = S.me === c.by;
   const L = NAME(c.by), O = NAME(other(c.by));
+  const strip = rolesStrip(g);
+  // texte ecrit a la 1re personne par celui qui pose la question (« de mí », « mandándome »…) : on dit qui parle
+  const first = c.type === 'sincero' || c.type === 'foto' || c.type === 'libre' || !!c.author;
+  const asker = c.author || other(c.by);
+  const who = asker === S.me ? 'Tú' : NAME(asker);
+  const me2 = asker === S.me;
+  let small = '';
   if (c.type === 'quiz') {
     const land = (COUNTRIES[c.country] || {}).name || '';
-    return h('div', { class: 'card-q' },
-      h('small', { text: isL ? `¿Cuánto sabes de ${land}?` : `${L} responde sobre tu país:` }),
-      h('p', { class: 'q', text: c.q }));
+    small = isL ? `¿Cuánto sabes de ${land}?` : `Pregunta sobre tu país: ${land}`;
+  } else if (first) {
+    small = c.author ? `${who} ${me2 ? 'escribiste' : 'escribió'} (partida anterior):` : c.type === 'foto' ? `${who} ${me2 ? 'pides' : 'pide'}:` : `${who} ${me2 ? 'dices' : 'dice'}:`;
+  } else if (isFr(c)) {
+    small = frExam(c) ? 'Examen escrito' : 'Clase en voz alta';
+  } else if (c.mus) {
+    small = isL ? 'Tu reto musical:' : `El reto musical de ${L}:`;
+  } else if (c.vr === 'reto') {
+    small = isL ? 'Tu reto:' : `El reto de ${L}:`;
+  } else if (c.phase === 'answer') {
+    // la consigne n'est donnee qu'au moment de repondre ; ensuite les pions suffisent
+    if (c.type === 'adivina') small = isL ? `Adivina qué respondería ${O}:` : 'Piensa tu respuesta en silencio 🤫';
+    else if (c.type === 'vr') small = isL ? 'Responde con la verdad 🤫' : `${L} responde con la verdad 🤫`;
   }
-  if (c.type === 'frances') {
-    const ale = PLAYERS[FR_LEARNER].short, profe = PLAYERS[other(FR_LEARNER)].short;
-    const small = frExam(c)
-      ? (isL ? 'Examen de francés: responde por escrito ✍️' : `Examen de ${ale}: responde por escrito`)
-      : (isL ? `Hazle esta pregunta a ${ale} en voz alta:` : `${profe} te hace esta pregunta en voz alta:`);
-    return h('div', { class: 'card-q' }, h('small', { text: small }), h('p', { class: 'q', text: c.q }));
-  }
-  if (c.type === 'adivina') {
-    return h('div', { class: 'card-q' },
-      h('small', { text: isL ? `Adivina la respuesta de ${O}` : `${L} tiene que adivinar tu respuesta` }),
-      h('p', { class: 'q', text: c.q }));
-  }
-  if (c.type === 'vr') {
-    return h('div', { class: 'card-q' },
-      h('small', { text: c.author ? `✍️ Pregunta escrita por ${NAME(c.author)} en la partida anterior` : c.mus ? (isL ? 'Tu reto musical:' : `El reto musical de ${L}:`) : c.vr === 'reto' ? (isL ? 'Tu reto:' : `El reto de ${L}:`) : (isL ? 'Responde con la verdad:' : `${L} tiene que responder con la verdad:`) }),
-      h('p', { class: 'q', text: c.q }));
-  }
-  if (c.type === 'libre') {
-    return h('div', { class: 'card-q' },
-      h('small', { text: isL ? `${O} te pregunta:` : `Le preguntaste a ${L}:` }),
-      h('p', { class: 'q', text: c.q }));
-  }
-  return h('div', { class: 'card-q' },
-    h('small', { text: isL ? `${O} te pregunta:` : `Le preguntas a ${L}:` }),
-    h('p', { class: 'q', text: c.q }));
+  return h('div', { class: 'card-q' }, strip, small ? h('small', { class: first ? 'say' : '', text: small }) : null,
+    h('p', { class: 'q' }, first ? ['«', nameify(c.q), '»'] : nameify(c.q)));
 }
 
 function cardView(g) {
@@ -965,12 +1014,26 @@ function cardView(g) {
       main.append(questionBlock(g), ...(isQz(c) ? [qzReveal(c)] : [...(isFr(c) ? frAnswer(g, true) : [answerBubble(g)]),
         h('div', { class: 'verdict ko', text: isFr(c) ? (frExam(c) ? '✗ No es correcto' : '✗ Sin punto para el profe') : c.type === 'adivina' ? '✗ No acertó' : '✗ No vale' })]));
       if (!isL) {
-        main.append(h('p', { class: 'lead', text: `¿Le das a ${L} una oportunidad de recuperar el punto?` }),
-          h('p', { class: 'note', text: `Minijuego al azar: si ${L} gana, recupera el punto. Si pierde, tú ganas 3 puntos.` }));
+        main.append(h('p', { class: 'lead', text: `¿Le propones a ${L} un minijuego para recuperar el punto?` }),
+          h('p', { class: 'note', text: `Sale un minijuego al azar y ${L} decide si acepta. Si gana, recupera el punto; si pierde, tú ganas 3 puntos.` }));
         foot.append(actBtn('No, seguimos', (x) => R.rescue(x, me, false), 'ghost'),
-          actBtn('🎲 ¡Minijuego!', (x) => R.rescue(x, me, true, R.MG_TYPES[Math.floor(Math.random() * R.MG_TYPES.length)])));
+          actBtn('🎲 Proponer minijuego', (x) => R.rescue(x, me, true, R.MG_TYPES[Math.floor(Math.random() * R.MG_TYPES.length)])));
       } else main.append(waitLine(`${O} decide si te propone un minijuego…`));
       break;
+
+    case 'mginv': {
+      // el otro jugador propone, quien falló acepta o no
+      const info = MINIJUEGOS[c.mgType] || { name: 'Minijuego', icon: '🎮', blurb: '' };
+      const P = NAME(c.mgBy);
+      main.append(
+        h('p', { class: 'lead', text: isL ? `${P} te propone un minijuego 🎲` : `Le propusiste un minijuego a ${L}` }),
+        h('div', { class: 'mg-offer' }, h('span', { class: 'mg-ic', text: info.icon }), h('b', { text: info.name }), h('small', { text: info.blurb })));
+      if (isL) {
+        main.append(h('p', { class: 'note', text: `Si ganas, recuperas el punto. Si pierdes, ${P} gana 3 puntos.` }));
+        foot.append(actBtn('No, gracias', (x) => R.mgReply(x, me, false), 'ghost'), actBtn('¡Acepto! 🎲', (x) => R.mgReply(x, me, true), 'yes'));
+      } else main.append(waitLine(`Esperando a que ${L} acepte…`));
+      break;
+    }
 
     case 'mg': {
       const host = h('div', { id: 'mgHost' });
@@ -1015,6 +1078,7 @@ function cardView(g) {
       else if (isQz(c)) main.append(questionBlock(g), qzReveal(c));
       else if (c.answer || c.photo || c.vr) main.append(questionBlock(g), answerBubble(g));
       if (g.mg) main.append(h('div', { class: 'verdict mg', text: mgSummary(g.mg) }));
+      else if (c.mgNo) main.append(h('div', { class: 'verdict ko', text: `✗ ${isL ? 'Rechazaste' : `${L} rechazó`} el minijuego` }));
       else main.append(h('div', { class: `verdict ${c.ok ? 'ok' : 'ko'}`, text: c.ok ? (isFr(c) ? (frExam(c) ? '✓ ¡Correcto!' : '✓ ¡Buena clase!') : c.type === 'adivina' || isQz(c) ? '✓ ¡Acertó!' : '✓ ¡Vale!') : '✗ Sin punto' }));
       main.append(h('div', { class: 'points ' + (win ? 'pos' : 'zero') },
         win ? h('span', { text: `+${win[1]} punto${win[1] > 1 ? 's' : ''} para ${NAME(win[0])}` }) : h('span', { text: 'Sin puntos esta vez' }),
@@ -1111,11 +1175,25 @@ function showRoomScreen() {
     start();
     showWho();
   };
+  const inp = h('input', { class: 'inp', type: 'url', placeholder: 'Pega aquí tu enlace de juego', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Tu enlace de juego' });
+  const err = h('p', { class: 'warn', hidden: true, text: 'Ese enlace no vale. Cópialo entero, con todo lo que va después del #.' });
+  const join = () => {
+    const l = parseLink(inp.value);
+    if (!l) { err.hidden = false; return; }
+    store('room', l.s);
+    if (l.p) store('me', l.p);
+    location.hash = '';
+    location.reload();
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
   screen('room',
     h('div', { class: 'logo', text: '♥' }),
     h('h1', { text: 'Camino del Corazón' }),
-    h('p', { text: 'Para jugar juntos, cada uno abre su propio enlace. Si ya te pasaron un enlace, ábrelo directamente.' }),
-    h('button', { class: 'btn big', text: 'Crear nuestra sala 💘', onclick: go }));
+    h('p', { text: 'Para jugar juntos, cada uno abre su propio enlace. ¿Ya tienes el tuyo? Pégalo aquí (solo la primera vez).' }),
+    inp, err,
+    h('button', { class: 'btn big', text: 'Entrar ✓', onclick: join }),
+    h('p', { class: 'note', text: '— o, si empiezan de cero —' }),
+    h('button', { class: 'btn ghost', text: 'Crear nuestra sala 💘', onclick: go }));
 }
 
 function showWho() {
@@ -1549,6 +1627,7 @@ function showMenu() {
     opt('📖', 'Reglas', null, go(showRules)),
     opt(sfx.isMuted() ? '🔊' : '🔇', sfx.isMuted() ? 'Activar el sonido' : 'Silenciar', null, go(toggleSound)),
     opt('🔗', `Enviar su enlace a ${NAME(o)}`, null, copy),
+    ...(isStandalone() ? [] : [opt('📲', 'Instalar la app', 'Icono en la pantalla de inicio, sin barra del navegador', go(showInstall))]),
     opt('👤', `Soy ${S.me ? NAME(S.me) : '…'}`, 'Cambiar de jugador en este aparato', go(showWho)));
   if (g && g.status === 'playing') {
     const n = R.diceOf(g) === 1 ? 2 : 1;
@@ -1575,6 +1654,27 @@ function showMenu() {
       '¿Reiniciar la partida?', 'La partida actual queda guardada en «Partidas guardadas».', 'Reiniciar', resetGame, true)), 'danger'));
   }
   screen('menu', closeBtn('menu'), h('h1', { text: 'Opciones' }), list);
+}
+
+function showInstall() {
+  const ios = isIOS();
+  const android = /Android/.test(navigator.userAgent);
+  const steps = ios
+    ? ['Abre el juego en Safari (no dentro de otra app).', 'Pulsa el botón Compartir ⬆️ de abajo.', 'Elige «Agregar a inicio» y confirma.',
+      'Abre «Corazón» desde tu pantalla de inicio y pega tu enlace, una sola vez (cópialo aquí abajo).']
+    : android
+      ? ['En Chrome: menú ⋮ → «Instalar app» (o «Agregar a la pantalla principal»).', 'Abre «Corazón» desde tu pantalla de inicio: se acuerda de tu enlace.']
+      : ['En Chrome o Edge: pulsa el icono de instalar de la barra de direcciones (o menú ⋮ → «Instalar Camino del Corazón»).'];
+  const own = shareLink(S.me || 'A');
+  const copyOwn = async () => {
+    try { await navigator.clipboard.writeText(own); toast('Tu enlace está copiado ✓'); } catch (e) { toast('No se pudo copiar el enlace'); }
+  };
+  screen('install', closeBtn('install'),
+    h('h1', { text: '📲 Instalar la app' }),
+    h('p', { class: 'note', text: 'Se abre a pantalla completa, con su icono, como cualquier app.' }),
+    h('ol', { class: 'steps' }, ...steps.map((t) => h('li', { text: t }))),
+    installEv ? h('button', { class: 'btn big', text: 'Instalar ahora', onclick: async () => { const ev = installEv; installEv = null; hide('install'); ev.prompt(); await ev.userChoice; } }) : null,
+    h('button', { class: 'btn ghost', text: '📋 Copiar mi enlace', onclick: copyOwn }));
 }
 
 function adjustRow(k) {
@@ -1656,6 +1756,7 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
     S, R, net,
     roll: (d1, d2) => net.act((g) => R.roll(g, S.me, d1, d2)),
     rescue: (t) => net.act((g) => R.rescue(g, S.me, true, t)),
+    mgReply: (ok) => net.act((g) => R.mgReply(g, S.me, ok)),
     idle: () => !S.running && !S.pending && !(S.card && S.card.spinning),
   };
 }

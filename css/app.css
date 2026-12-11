@@ -878,3 +878,55 @@ body[data-board="clase"] .brand-heart { color: #f0b429; }
 .flyer.mus.kb .mus-box { opacity: 0; pointer-events: none; animation: none; }
 .flyer.mus.kb .card-head { height: auto; padding: 8px 44px 2px; }
 .flyer.mus.kb .card-main { margin-top: 0; }
+
+/* ---------------------------------------------------------------- qui pose la question, qui repond */
+.roles { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 10px; }
+.role { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 11px 4px 7px; border-radius: 18px; background: #fff; border: 2px solid var(--line); }
+.role-A { border-color: #ff9fbd; } .role-J { border-color: #f5c86a; }
+.role-A.me { background: #fff0f5; box-shadow: 0 0 0 3px rgba(242, 88, 140, .16); }
+.role-J.me { background: #fff7e2; box-shadow: 0 0 0 3px rgba(245, 182, 74, .24); }
+.role .tok { height: 34px; }
+.role-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; text-align: left; }
+.role-t b { font-size: 15px; color: var(--ink); }
+.role-t span { font-size: 12px; font-weight: 700; color: var(--soft); }
+.role-arrow { flex: none; font-size: 20px; font-weight: 700; color: var(--rose); }
+.card-q small.say { font-weight: 700; color: var(--rose); }
+.card-q .q .nm { color: var(--ink); }
+.card-q .q .nm.me { color: var(--rose); }
+@container (max-width: 330px) {
+  .roles { gap: 5px; margin-bottom: 6px; }
+  .role { gap: 4px; padding: 3px 7px 3px 4px; }
+  .role .tok { height: 28px; }
+  .role-t b { font-size: 13px; }
+  .role-t span { font-size: 10.5px; }
+  .role-arrow { font-size: 16px; }
+}
+/* telephone en paysage : la carte est basse, la bande tient sur une ligne (sans pions) pour laisser la place a la saisie */
+@media (orientation: landscape) and (max-height: 540px) {
+  .roles { gap: 4px; margin-bottom: 4px; }
+  .role { gap: 0; padding: 2px 9px; border-width: 1.5px; border-radius: 12px; }
+  .role .tok { display: none; }
+  .role-t { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+  .role-t b { font-size: 12.5px; }
+  .role-t span { font-size: 11px; }
+  .role-arrow { font-size: 14px; }
+}
+.flyer.kb .role-t span { display: none; }
+.flyer.kb .role .tok { height: 22px; }
+.flyer.kb .roles { margin-bottom: 4px; }
+
+/* ---------------------------------------------------------------- invitation a un minijeu */
+.mg-offer { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 14px; border-radius: 18px; background: #fff; border: 2px solid #f6c9c2; text-align: center; box-shadow: 0 6px 14px rgba(200, 100, 90, .12); }
+.mg-offer .mg-ic { font-size: 40px; line-height: 1.05; }
+.mg-offer b { font-size: 19px; color: var(--ink); }
+.mg-offer small { font-size: 13px; color: var(--soft); font-weight: 600; }
+@container (max-width: 330px) {
+  .mg-offer { padding: 6px 10px; }
+  .mg-offer .mg-ic { font-size: 28px; }
+  .mg-offer b { font-size: 16px; }
+  .mg-offer small { font-size: 11.5px; }
+}
+
+/* ---------------------------------------------------------------- installer l'appli */
+.steps { margin: 4px 0 8px; padding-left: 22px; text-align: left; font-weight: 600; line-height: 1.45; color: var(--ink2); }
+.steps li { margin: 6px 0; }

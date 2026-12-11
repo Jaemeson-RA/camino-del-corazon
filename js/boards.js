@@ -1,7 +1,7 @@
 // Plateaux disponibles. Une partie garde le sien dans g.board (absent = le plateau d'origine).
-import { BOARD } from './board-data.js?v=202612090035';
-import { VIAJE } from './viaje-data.js?v=202612090035';
-import { CLASE } from './clase-data.js?v=202612090035';
+import { BOARD } from './board-data.js?v=202612111531';
+import { VIAJE } from './viaje-data.js?v=202612111531';
+import { CLASE } from './clase-data.js?v=202612111531';
 
 export const BOARDS = {
   corazon: {
